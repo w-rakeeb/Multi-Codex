@@ -30,7 +30,7 @@ partial class Relay
     async Task<JsonNode> Request(string action, string value, bool observer)
     {
         var info = Setup(false, observer);
-        var scope = Profiles + "|" + observer;
+        var scope = Profiles + "|" + observer + "|" + (observer ? prefs.Manager : "");
         var timeout = action is "live" or "status" ? 12000 : 210000;
         var token = shutdown.Token;
         return await Task.Run(async () =>
@@ -93,12 +93,8 @@ partial class Relay
             {
                 var info = Setup(false, false);
                 info.ArgumentList.Clear();
-                info.ArgumentList.Add(Path.Combine(Home, "App", "node_modules", "codex-multi-auth", "scripts", "codex-multi-auth.js"));
-                info.ArgumentList.Add("check");
-                info.ArgumentList.Add("accounts");
-                info.Environment["CODEX_MULTI_AUTH_APP_BIND_CODEX_HOME"] =
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
-                if (File.Exists(Path.Combine(scope, "openai-codex-accounts.json")))
+                info.ArgumentList.Add(Path.Combine(Home, "App", "Usage.cjs"));
+                if (File.Exists(Path.Combine(scope, "workspaces.json")))
                 {
                     ok = await Task.Run(async () =>
                     {

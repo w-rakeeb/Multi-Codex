@@ -68,17 +68,17 @@ partial class Relay : Window
         int last = -1;
         try
         {
-            var path = Path.Combine(root, "app-bind", "runtime-rotation-app-bind-status.json");
+            var path = Path.Combine(root, "router-status.json");
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(stream);
             if (doc.RootElement.TryGetProperty("lastAccountIndex", out var id) && id.ValueKind == JsonValueKind.Number) last = id.GetInt32();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException) { }
-        return (Stamp("quota-cache.json"), Stamp("openai-codex-accounts.json"), Stamp("account-policies.json"), last);
+        return (Stamp("allowances.json"), Stamp("workspaces.json"), Stamp("routing.json"), last);
     }
     async Task Live()
     {
-        if (!haveSnapshot || readingLive || !prefs.Live || (prefs.Manager != "" && !prefs.Control)) return;
+        if (!haveSnapshot || readingLive || !prefs.Live || Watching) return;
         readingLive = true;
         var ticket = revision;
         var scope = Profiles;
@@ -101,7 +101,7 @@ partial class Relay : Window
     int warned = -1;
     string lastRoute = "";
     bool classic;
-    bool Watching => prefs.Manager != "" && (!prefs.Control || classic);
+    bool Watching => prefs.Manager != "";
     // Process enumeration can cost several frames on a busy desktop. Only
     // display state is cached. Each write gets an independent, fresh guard.
     async Task<bool> CheckClassic()
@@ -114,7 +114,7 @@ partial class Relay : Window
         }
         return found;
     }
-    string Profiles => Path.Combine(prefs.Manager == "" ? Data : prefs.Manager, "Profiles");
+    string Profiles => Path.Combine(Data, "Profiles");
     static bool ClassicRunning()
     {
         foreach (var p in Process.GetProcessesByName("Workspace Switcher")) { using (p) { if (!p.HasExited) return true; } }
@@ -147,6 +147,11 @@ partial class Relay : Window
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length == 1 && (args[0].StartsWith("--vault-", StringComparison.Ordinal) || args[0].StartsWith("--router", StringComparison.Ordinal)))
+        {
+            Environment.ExitCode = BackgroundCommand(args[0]);
+            return;
+        }
         using var one = new Mutex(true, @"Local\RelayWorkspaceSwitcherV2", out var first);
         signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\RelayWorkspaceSwitcherShowV2");
         var startup = args.Contains("--startup");
@@ -154,7 +159,11 @@ partial class Relay : Window
         try
         {
             Directory.CreateDirectory(Path.Combine(Data, "GUI"));
+            EnsurePrivateProfiles();
             var options = File.Exists(Prefs) ? JsonSerializer.Deserialize<Options>(File.ReadAllText(Prefs), Json) ?? new() : new Options();
+            if (options.Manager == "" && !File.Exists(Path.Combine(Data, "Profiles", "workspaces.json")) &&
+                File.Exists(Path.Combine(Data, "Profiles", "openai-codex-accounts.json")))
+            { options.Manager = Data; options.Control = false; Save(options); }
             if (!File.Exists(Prefs)) Save(options);
             MigrateStartup();
             var app = new Application();
@@ -262,6 +271,7 @@ partial class Relay : Window
                 {
                     var folder = Path.Combine(Watching ? prefs.Manager : Data, "Reports"); if (Directory.Exists(folder)) Open(folder); else Toast("Your first report will be saved after a usage refresh."); return;
                 }
+            case "cancelLogin": signingIn?.Cancel(); return;
             case "discord": SetHook(val); OptionsChanged(); return;
             case "settings":
                 {
@@ -281,9 +291,13 @@ partial class Relay : Window
                 {
                     var name = param.GetProperty("name").GetString()!.Trim();
                     if (name.Length is < 1 or > 32 || name.Any(char.IsControl)) { Toast("Choose a name between 1 and 32 characters."); return; }
-                    prefs.Names[param.GetProperty("id").GetInt32().ToString()] = name; Save(prefs); OptionsChanged(); Toast("Display name saved in Multi Codex."); return;
+                    var refKey = param.TryGetProperty("ref", out var rk) ? rk.GetString() : null;
+                    if (refKey == null || !System.Text.RegularExpressions.Regex.IsMatch(refKey, @"\A[0-9a-f]{24}\z")) return;
+                    prefs.Names[refKey] = name; Save(prefs); OptionsChanged(); Toast("Display name saved in Multi Codex."); return;
                 }
         }
+        if (signingIn != null && op is not ("refresh" or "status"))
+        { Toast("Finish or cancel sign-in first."); return; }
         if (busy && !blocked && op != "refresh")
         {
             while (busy && !blocked && ready) await Task.Delay(25);
@@ -292,6 +306,7 @@ partial class Relay : Window
         switch (op)
         {
             case "link":
+                if (File.Exists(Path.Combine(Profiles, "workspaces.json"))) { Toast("A local workspace list already exists. Add an account with Sign in."); return; }
                 {
                     using var picker = new F.FolderBrowserDialog { Description = "Select the classic workspace manager folder", UseDescriptionForTitle = true, ShowNewFolderButton = false };
                     if (picker.ShowDialog() != F.DialogResult.OK) return;
@@ -299,9 +314,12 @@ partial class Relay : Window
                     prefs.Manager = picker.SelectedPath; prefs.Control = false; prefs.Names.Clear(); break;
                 }
             case "detach": prefs.Manager = ""; prefs.Control = false; prefs.Names.Clear(); break;
-            case "control":
-                if (param.GetBoolean() && await CheckClassic()) { Toast("Exit Workspace Switcher from its tray menu first. Then take control here."); return; }
-                prefs.Control = param.GetBoolean(); break;
+            case "import":
+                if (!Watching || await CheckClassic()) { Toast("Close the previous switcher before importing."); return; }
+                await Run("import"); return;
+            case "signin":
+                if (Watching || classic) { Toast("Connect local profiles before signing in."); return; }
+                await Login(val); return;
             case "status": await Run(op); return;
             case "refresh": await RefreshAll(); return;
             case "order":
@@ -314,7 +332,7 @@ partial class Relay : Window
             case "repair":
             case "reconnect":
             case "direct":
-            case "signin":
+            case "forgetProfile":
                 if (op == "threshold" && !int.TryParse(val, out _)) { Toast("Invalid threshold."); return; }
                 if ((op == "switch" || op == "use" || op == "useAuto") && !System.Text.RegularExpressions.Regex.IsMatch(val, @"\A[0-9]{1,6}(:[0-9a-f]{24})?\z")) { Toast("Invalid workspace reference. Refresh and retry."); return; }
                 await Run(op, val); return;

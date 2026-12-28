@@ -1,220 +1,188 @@
 "use strict";
-const fs = require("node:fs"),
-  path = require("node:path"),
-  net = require("node:net");
-const { spawnSync } = require("node:child_process");
-const { root, profiles, shared } = require("./Paths.cjs");
-const desktop = path.join(process.env.USERPROFILE, ".codex");
-const manager = path.join(__dirname, "node_modules", "codex-multi-auth", "scripts", "codex-multi-auth.js");
-const startup = path.join(
-  process.env.APPDATA,
-  "Microsoft",
-  "Windows",
-  "Start Menu",
-  "Programs",
-  "Startup",
-  "Codex Multi Auth Runtime Router.cmd",
-);
-const config = path.join(desktop, "config.toml");
-const statePath = path.join(profiles, "app-bind", "runtime-rotation-app-bind.json");
-const statusPath = path.join(profiles, "app-bind", "runtime-rotation-app-bind-status.json");
-const read = (f) => fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "");
-const same = (a, b) => a && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-function command(...args) {
-  const env = {
-    ...process.env,
-    CODEX_HOME: desktop,
-    CODEX_MULTI_AUTH_APP_BIND_CODEX_HOME: desktop,
-    CODEX_MULTI_AUTH_DIR: profiles,
-    CODEX_MULTI_AUTH_CONFIG_PATH: path.join(profiles, "config.json"),
-    CODEX_MULTI_AUTH_ENFORCE_CLI_FILE_AUTH_STORE: "0",
-    CODEX_MULTI_AUTH_RUNTIME_ROTATION_PROXY: "0",
-  };
-  const result = spawnSync(process.execPath, [manager, "rotation", ...args], {
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const net = require("node:net");
+const { once } = require("node:events");
+const { spawn, spawnSync } = require("node:child_process");
+const { randomBytes } = require("node:crypto");
+const { setTimeout: delay } = require("node:timers/promises");
+const { root, profiles, observer } = require("./Paths.cjs");
+const { read, write, locked, bindingFile, roster } = require("./Storage.cjs");
+const b = require("./Binding.cjs");
+const { proof } = require("./Router.cjs");
+const { desktopBearer, matches } = require("./Transport.cjs");
+const migration = path.join(profiles, "imported.json");
+
+async function health(state, stop = false) {
+  if (!b.validBinding(state)) return false;
+  return new Promise((resolve) => {
+    const nonce = randomBytes(16).toString("hex");
+    const request = http.request(
+      {
+        host: "127.0.0.1",
+        port: state.port,
+        agent: false,
+        method: stop ? "POST" : "GET",
+        path: stop ? "/_multi/stop" : "/_multi/health/" + nonce,
+        headers: stop ? { "x-multi-proof": proof(state.secret, "stop") } : {},
+        signal: AbortSignal.timeout(1600),
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk) => {
+          data += chunk;
+          if (data.length > 1024) request.destroy();
+        });
+        res.on("error", () => resolve(false));
+        res.on("end", () => {
+          try {
+            if (stop) return resolve(res.statusCode === 200 && data === "ok");
+            const result = JSON.parse(data);
+            resolve(
+              res.statusCode === 200 &&
+                result.state === "running" &&
+                matches(result.proof, proof(state.secret, nonce)),
+            );
+          } catch {
+            resolve(false);
+          }
+        });
+      },
+    );
+    request.on("error", () => resolve(false));
+    request.end();
+  });
+}
+async function route() {
+  const text = b.readConfig();
+  if (text.includes(b.oldStart)) return "Legacy";
+  if (!text.includes(b.stamp)) return "Direct";
+  const state = read(bindingFile, null);
+  return b.bound(text, state) && (await health(state)) ? "Connected" : "Offline";
+}
+async function free(port = 0) {
+  const socket = net.createServer();
+  socket.listen({ host: "127.0.0.1", port, exclusive: true });
+  await once(socket, "listening");
+  const actual = socket.address().port;
+  await new Promise((resolve) => socket.close(resolve));
+  return actual;
+}
+function startup(mode) {
+  const child = spawnSync(b.executable, ["--router-" + mode], {
+    windowsHide: true,
+    timeout: 12000,
+    stdio: "ignore",
+  });
+  if (child.status === 0) return true;
+  if (mode === "check" && child.status === 2) return false;
+  throw Error("Could not verify router startup. Check the installation path.");
+}
+async function launch(state) {
+  if (!b.validBinding(state)) throw Error("Unexpected router settings.");
+  await free(state.port);
+  const child = spawn(process.execPath, [path.join(__dirname, "Router.cjs")], {
+    env: { ...process.env, RELAY_DATA: root, RELAY_MANAGER: "", RELAY_VIEW: "0" },
     cwd: root,
-    env,
-    encoding: "utf8",
-    timeout: 90000,
+    detached: true,
+    stdio: "ignore",
     windowsHide: true,
   });
-  if (result.status !== 0) throw Error("Manager could not complete " + args[0] + ".");
-}
-function validatePaths() {
-  for (const file of [statePath, path.join(path.dirname(statePath), "codex-config-backup.json")]) {
-    if (!fs.existsSync(file)) continue;
-    const s = JSON.parse(read(file));
-    if (!same(s.configPath, config) || (s.startupPath && !same(s.startupPath, startup)))
-      throw Error("Unexpected desktop path. No changes made.");
-  }
-  if (
-    fs.existsSync(config) &&
-    read(config).includes("# codex-multi-auth native provider begin") &&
-    !fs.existsSync(statePath)
-  )
-    throw Error("Another router owns this desktop.");
-  if (fs.existsSync(startup) && !read(startup).toLowerCase().includes(statePath.toLowerCase()))
-    throw Error("Another router owns the startup file.");
-}
-function writeStartup() {
-  const raw = read(startup);
-  if (!raw.includes(statePath) || !raw.startsWith("@echo off")) throw Error("Unrecognized startup file.");
-  const header = [
-    "@echo off",
-    "setlocal",
-    'set "CODEX_HOME=%USERPROFILE%\\.codex"',
-    'set "CODEX_MULTI_AUTH_DIR=' + profiles + '"',
-    'set "CODEX_MULTI_AUTH_RUNTIME_ROTATION_PROXY=0"',
-  ].join("\r\n");
-  fs.writeFileSync(startup, raw.replace("@echo off", header));
-}
-async function connected() {
-  try {
-    const s = JSON.parse(read(statePath)),
-      t = JSON.parse(read(statusPath));
-    if (
-      !s.nativeOpenai ||
-      !s.identityToken ||
-      s.identityToken !== t.identityToken ||
-      s.baseUrl !== t.baseUrl ||
-      t.state !== "running" ||
-      !/^http:\/\/127\.0\.0\.1:\d+$/.test(t.baseUrl)
-    )
-      return false;
-    if (
-      !read(config).includes('openai_base_url = "' + t.baseUrl + '"') ||
-      !read(startup).includes("CODEX_MULTI_AUTH_DIR=" + profiles + '"')
-    )
-      return false;
-    process.kill(t.pid, 0);
-    return await new Promise((resolve) => {
-      const socket = net.connect({ host: "127.0.0.1", port: Number(new URL(t.baseUrl).port) });
-      const finish = (v) => {
-        socket.destroy();
-        resolve(v);
-      };
-      socket.setTimeout(2000, () => finish(false));
-      socket.once("error", () => finish(false));
-      socket.once("connect", () => finish(true));
-    });
-  } catch {
-    return false;
-  }
-}
-async function connect(repair = false) {
-  validatePaths();
-  if (!repair && (await connected())) return "Already connected. No changes or restart needed.";
-  if (
-    repair &&
-    (fs.existsSync(statePath) ||
-      (fs.existsSync(config) && read(config).includes("# codex-multi-auth native provider begin")))
-  )
-    command("unbind-app");
-  try {
-    command("bind-app", "--native");
-    writeStartup();
-    if (!(await connected())) throw Error("Router check failed.");
-  } catch (err) {
-    try {
-      validatePaths();
-      command("unbind-app");
-      if (read(config).includes("# codex-multi-auth native provider begin")) throw Error();
-    } catch {
-      throw Error("Could not verify recovery. Run Restore Direct.cmd before reopening ChatGPT.");
-    }
-    throw Error(err.message + " Direct mode restored. Quit and reopen ChatGPT.");
-  }
-  return (
-    (repair ? "Repaired" : "Reconnected") + ". Quit ChatGPT completely and reopen it to load the connection."
-  );
-}
-module.exports = { connect, connected, validatePaths };
-
-async function restartStopped() {
-  validatePaths();
-  const s = JSON.parse(read(statePath)),
-    t = JSON.parse(read(statusPath));
-  const script = path.join(
-    shared &&
-      same(
-        s.routerScriptPath,
-        path.join(shared, "App", "node_modules", "codex-multi-auth", "scripts", "codex-app-router.js"),
-      )
-      ? path.join(shared, "App")
-      : __dirname,
-    "node_modules",
-    "codex-multi-auth",
-    "scripts",
-    "codex-app-router.js",
-  );
-  const log = path.join(profiles, "app-bind", "runtime-rotation-app-router.log");
-  if (
-    !s.nativeOpenai ||
-    !s.identityToken ||
-    s.identityToken !== t.identityToken ||
-    s.baseUrl !== t.baseUrl ||
-    s.host !== "127.0.0.1" ||
-    !Number.isInteger(s.port) ||
-    s.baseUrl !== "http://127.0.0.1:" + s.port ||
-    !same(s.routerScriptPath, script) ||
-    !(
-      same(s.nodePath, process.execPath) ||
-      (shared && same(s.nodePath, path.join(process.env.ProgramFiles, "nodejs", "node.exe")))
-    ) ||
-    !same(s.statusPath, statusPath) ||
-    !same(s.logPath, log) ||
-    !read(config).includes('openai_base_url = "' + s.baseUrl + '"') ||
-    !read(startup).includes(statePath) ||
-    !Number.isInteger(t.pid) ||
-    t.pid <= 0
-  )
-    return false;
-  try {
-    process.kill(t.pid, 0);
-    return false;
-  } catch (e) {
-    if (e.code !== "ESRCH") return false;
-  }
-  const free = await new Promise((resolve) => {
-    const server = net.createServer();
-    server.once("error", () => resolve(false));
-    server.listen(s.port, "127.0.0.1", () => server.close(() => resolve(true)));
-  });
-  if (!free) return false;
-  const child = require("child_process").spawn(
-    process.execPath,
-    [
-      script,
-      "--port",
-      String(s.port),
-      "--status",
-      statusPath,
-      "--identity-token",
-      s.identityToken,
-      "--state",
-      statePath,
-      "--log",
-      log,
-      "--max-log-bytes",
-      "1048576",
-    ],
-    {
-      cwd: root,
-      env: {
-        ...process.env,
-        CODEX_HOME: desktop,
-        CODEX_MULTI_AUTH_DIR: profiles,
-        CODEX_MULTI_AUTH_RUNTIME_ROTATION_PROXY: "0",
-      },
-      detached: true,
-      windowsHide: true,
-      stdio: "ignore",
-    },
-  );
-  await new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("spawn", resolve);
-  });
+  await once(child, "spawn");
   child.unref();
-  return true;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    await delay(100);
+    if (await health(state)) return;
+    if (child.exitCode !== null) break;
+  }
+  throw Error("Could not start the Multi Codex router.");
 }
-module.exports.restartStopped = restartStopped;
+async function connect(repair = false, hooks = {}) {
+  const register = hooks.startup || startup;
+  const boot = hooks.launch || launch;
+  if (observer) throw Error("Import the workspaces before connecting.");
+  return locked(
+    bindingFile,
+    async () => {
+      if (!desktopBearer()) throw Error("Sign in to the Codex desktop app first.");
+      if (!roster().accounts.some((a) => a.enabled !== false && a.sealed))
+        throw Error("Sign in to a workspace first.");
+      const orig = b.readConfig(),
+        prior = read(bindingFile, null);
+      const state = prior || b.create(await free());
+      if (!b.validBinding(state)) throw Error("Check the router installation path.");
+      const source = read(migration, {}).folder;
+      const { next, launcher } = b.plan(orig, state, source);
+      const running = await health(state),
+        registered = register("check");
+      if (running && registered && !state.retired && orig === next)
+        return "Router verified. No restart needed.";
+      let started = false,
+        added = false;
+      try {
+        if (!prior || state.retired) write(bindingFile, { ...state, retired: false });
+        if (!running) {
+          await boot(state);
+          started = true;
+        }
+        if (!(await health(state))) throw Error("Router health check failed.");
+        if (!registered) {
+          register("register");
+          added = true;
+        }
+        if (!register("check")) throw Error("Router startup verification failed.");
+        b.commit(orig, next, launcher);
+      } catch (e) {
+        if (prior?.retired) write(bindingFile, prior);
+        if (added) register("unregister");
+        if (started) await health(state, true);
+        if (!prior && !b.bound(b.readConfig(), state)) fs.rmSync(bindingFile, { force: true });
+        throw e;
+      }
+      if (source) write(migration, { completed: true });
+      if (orig === next) return "Router restored on the existing port.";
+      return "Multi Codex is connected. Quit and reopen Codex to use the new router.";
+    },
+    25000,
+  );
+}
+async function direct(hooks = {}) {
+  const register = hooks.startup || startup;
+  return locked(bindingFile, async () => {
+    const orig = b.readConfig(),
+      state = read(bindingFile, null);
+    if (!b.bound(orig, state)) {
+      if (orig.includes(b.stamp) || orig.includes(b.oldStart))
+        throw Error("Another configuration owns this connection.");
+      return "Already in direct mode.";
+    }
+    const next = b.detach(orig, state);
+    const registered = register("check");
+    if (registered) register("unregister");
+    try {
+      b.commit(orig, next);
+    } catch (e) {
+      if (registered) register("register");
+      throw e;
+    }
+    write(bindingFile, { ...state, retired: true });
+    if (await health(state)) await health(state, true);
+    return "Direct mode restored. Reopen Codex to finish disconnecting.";
+  });
+}
+async function restartStopped() {
+  if (observer) return false;
+  return locked(bindingFile, async () => {
+    const state = read(bindingFile, null);
+    if (state?.retired || !b.bound(b.readConfig(), state) || (await health(state)) || !startup("check"))
+      return false;
+    await launch(state);
+    return true;
+  });
+}
+module.exports = { connect, route, health, direct, restartStopped, launch, migration };
+if (require.main === module)
+  restartStopped().catch(() => {
+    process.exitCode = 1;
+  });

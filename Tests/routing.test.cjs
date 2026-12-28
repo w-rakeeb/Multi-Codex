@@ -17,7 +17,6 @@ Object.assign(process.env, {
   RELAY_MANAGER: "",
   RELAY_VIEW: "0",
   USERPROFILE: home,
-  CODEX_MULTI_AUTH_DIR: profiles,
   CODEX_HOME: path.join(profiles, "Codex"),
 });
 const write = (f, v) => fs.writeFileSync(path.join(profiles, f), JSON.stringify(v));
@@ -25,19 +24,17 @@ const order = require("../App/Order.cjs"),
   snap = require("../App/Snapshot.cjs"),
   floors = require("../App/Threshold.cjs");
 const users = Array.from({ length: 5 }, (_, i) => ({
+  ref: String(i + 1).padStart(24, "0"),
   accountId: "demo-" + i,
   recordId: "stable-" + i,
   enabled: true,
 }));
 const now = Date.now();
-const db = { accounts: users, pinnedAccountIndex: null };
-const q = { version: 1, byWorkspace: {}, byEmail: {}, byAccountId: {} };
-const storage = "openai-codex-accounts.json";
-const quota = "quota-cache.json";
-const manager = "../App/node_modules/codex-multi-auth/dist/lib/";
-let policy,
-  chooseAccount,
-  keys = [];
+const db = { version: 1, accounts: users, pinnedAccountIndex: null };
+const q = { version: 1, byRef: {}, byEmail: {}, byAccountId: {} };
+const storage = "workspaces.json";
+const quota = "allowances.json";
+let keys = [];
 async function get() {
   const info = await snap.limits(),
     rows = info.accounts.map(snap.row);
@@ -56,46 +53,16 @@ function config(rows, seq, skip = []) {
     })),
   );
 }
-// Run the installed dependency's selector against synthetic accounts and the
-// actual persisted priorities. No online credentials, desktop files or requests.
 async function winner() {
   const { rows, info } = await get();
-  const store = await policy.loadAccountPolicyStore();
-  const rules = users.map((a, i) => policy.resolveAccountPolicy(store, a, i));
-  const priorityByAccount = rules.map((r) => r.priority);
-  const blockedAccountIndexes = new Set(
-    rows.filter((r, i) => rules[i].paused || r.short <= r.floor5 || r.week <= r.floor7).map((r) => r.id),
-  );
-  const records = info.accounts;
-  const accountManager = {
-    getAccountsSnapshot: () => records,
-    getAccountByIndex: (i) => records[i],
-    getAccountCount: () => records.length,
-    getAccountRuntimeSkipReason: () => null,
-    markSwitched: () => {},
-  };
-  const selected = chooseAccount({
-    accountManager,
-    policy: { priorityByAccount, blockedAccountIndexes },
-    family: "codex",
-    model: "test",
-    attemptedIndexes: new Set(),
-    now: Date.now(),
-    pinnedIndex: info.selection.pinnedIndex,
-    preferredIndex: priorityByAccount.indexOf(Math.min(...priorityByAccount)),
-    schedulingStrategy: "sequential",
-  });
-  return selected?.index;
+  return require("../App/Select.cjs").choose(rows, { pin: info.selection.pinnedIndex })?.id;
 }
 test.before(async () => {
-  policy = await import(manager + "account-policy.js");
-  ({ chooseAccount } = await import(manager + "runtime/rotation-account-selection.js"));
-  const { quotaWorkspaceKey } = await import(manager + "quota-readiness.js");
   write(storage, db);
-  keys = users.map((a) => quotaWorkspaceKey(a, a.accountId));
+  keys = users.map((a) => a.ref);
   for (const [i, key] of keys.entries()) {
     const window = { usedPercent: 30 + i, resetAtMs: now + 3000000, windowMinutes: 300 };
-    q.byWorkspace[key] = {
+    q.byRef[key] = {
       updatedAt: now,
       status: 200,
       model: "test",
@@ -117,14 +84,14 @@ test("order, temporary selection, threshold, weekly failover and membership use 
   assert.equal((await get()).rows[2].preferred, true);
   let updated = await get();
   assert.equal(await order.reconcile(updated.info, updated.rows), false);
-  q.byWorkspace[keys[2]].primary.usedPercent = 95;
+  q.byRef[keys[2]].primary.usedPercent = 95;
   write(quota, q);
   assert.equal(await winner(), 4);
   updated = await get();
   assert.equal(await order.reconcile(updated.info, updated.rows), true);
   assert.equal((await get()).rows[2].preferred, false);
-  q.byWorkspace[keys[4]].secondary.usedPercent = 95;
-  q.byWorkspace[keys[1]].primary.usedPercent = 100;
+  q.byRef[keys[4]].secondary.usedPercent = 95;
+  q.byRef[keys[1]].primary.usedPercent = 100;
   write(quota, q);
   assert.equal(await winner(), 0);
   updated = await get();
@@ -137,8 +104,8 @@ test("order, temporary selection, threshold, weekly failover and membership use 
   await order.configure(config(updated.rows, seq), updated.info);
   assert.equal(await winner(), 3);
   for (const k of keys) {
-    q.byWorkspace[k].primary.usedPercent = 20;
-    q.byWorkspace[k].secondary.usedPercent = 20;
+    q.byRef[k].primary.usedPercent = 20;
+    q.byRef[k].secondary.usedPercent = 20;
   }
   write(quota, q);
 });
@@ -177,7 +144,7 @@ test("excluded seats stay out of Auto even after an explicit manual pin", async 
 });
 test("stale identities, duplicate positions and excluding every account leave policies unchanged", async () => {
   let { info, rows } = await get();
-  const original = fs.readFileSync(path.join(profiles, "account-policies.json"), "utf8");
+  const original = fs.readFileSync(path.join(profiles, "routing.json"), "utf8");
   const req = JSON.parse(config(rows, [0, 1, 2, 3, 4]));
   for (const bad of [
     req.map((r) => ({ ...r, excluded: true })),
@@ -188,28 +155,28 @@ test("stale identities, duplicate positions and excluding every account leave po
   write(storage, { ...db, accounts: [...users].reverse() });
   await assert.rejects(() => order.prefer(info, rows[1]));
   write(storage, db);
-  assert.equal(fs.readFileSync(path.join(profiles, "account-policies.json"), "utf8"), original);
+  assert.equal(fs.readFileSync(path.join(profiles, "routing.json"), "utf8"), original);
 });
 test("a healthy fallback survives an earlier reset until it reaches the floor", async () => {
   let { info, rows } = await get();
   await order.configure(config(rows, [0, 1, 2, 3, 4]), info);
-  q.byWorkspace[keys[0]].primary.usedPercent = 95;
+  q.byRef[keys[0]].primary.usedPercent = 95;
   write(quota, q);
   let state = await get();
   assert.equal(await order.reconcile(state.info, state.rows, Date.now(), 1), true);
   assert.equal((await get()).rows[1].holding, true);
-  q.byWorkspace[keys[0]].primary.usedPercent = 0;
+  q.byRef[keys[0]].primary.usedPercent = 0;
   write(quota, q);
   state = await get();
   await order.reconcile(state.info, state.rows, Date.now(), 1);
   assert.equal(await winner(), 1);
-  q.byWorkspace[keys[1]].primary.usedPercent = 95;
+  q.byRef[keys[1]].primary.usedPercent = 95;
   write(quota, q);
   state = await get();
   await order.reconcile(state.info, state.rows, Date.now(), 1);
   assert.equal(await winner(), 0);
   assert.equal((await get()).rows[1].priority, 2);
-  q.byWorkspace[keys[1]].primary.usedPercent = 20;
+  q.byRef[keys[1]].primary.usedPercent = 20;
   write(quota, q);
 });
 test("a temporary choice expires at its reset without a new usage reading", async () => {

@@ -14,7 +14,6 @@ process.env.RELAY_MANAGER = "";
 process.env.RELAY_VIEW = "0";
 process.env.USERPROFILE = path.join(dir, "Desktop");
 process.env.CODEX_HOME = path.join(profiles, "Codex");
-process.env.CODEX_MULTI_AUTH_DIR = profiles;
 const write = (file, value) => fs.writeFileSync(path.join(dir, file), JSON.stringify(value));
 const command = (op, extra = {}) => {
   const r = spawnSync(process.execPath, [path.resolve(__dirname, "../App/GuiBridge.cjs"), op], {
@@ -26,6 +25,7 @@ const command = (op, extra = {}) => {
   return JSON.parse(r.stdout);
 };
 const accounts = Array.from({ length: 3 }, (_, index) => ({
+  ref: String(index + 1).padStart(24, "0"),
   accountId: "example-" + index,
   index,
   enabled: true,
@@ -53,7 +53,7 @@ test("empty profile store and offline start", () => {
   assert.equal(d.pin, -1);
   assert.equal(d.rows.length, 0);
   write("GUI/preferences.json", { PreferReset: true });
-  write("Profiles/openai-codex-accounts.json", { accounts });
+  write("Profiles/workspaces.json", { version: 1, accounts });
 });
 test("independent threshold, priority and exclusion policies", async () => {
   await threshold.seed();
@@ -63,7 +63,12 @@ test("independent threshold, priority and exclusion policies", async () => {
   assert.equal(await threshold.read(), 8);
   for (const bad of [0, 100, 1.1, -1]) await assert.rejects(() => threshold.set(bad));
   await threshold.set(5);
-  const priorities = accounts.map(({ index: id }) => ({ id, rank: 3 - id, excluded: id === 0 }));
+  const priorities = accounts.map(({ index: id }) => ({
+    id,
+    ref: accounts[id].ref,
+    rank: 3 - id,
+    excluded: id === 0,
+  }));
   await order.configure(JSON.stringify(priorities), data);
   const a = rows([10, 20, 30]);
   await order.describe(a, data);
@@ -87,31 +92,28 @@ test("only prefer a confirmed reset after the pool was exhausted", async () => {
   assert.equal((await run([4, 99, 0])).preferred, 1);
   assert.equal((await run([100, 50, 0])).preferred, 1);
   assert.equal((await run([100, 5, 0])).preferred, -1);
-  const p = await import("../App/node_modules/codex-multi-auth/dist/lib/account-policy.js");
-  assert.equal(p.resolveAccountPolicy(await p.loadAccountPolicyStore(), accounts[1], 1).priority, 2);
+  assert.equal(require("../App/Policy.cjs").load().accounts[accounts[1].ref].priority, 2);
 });
-test("real quota scheduler boundary for both windows", async () => {
-  const { PreemptiveQuotaScheduler } =
-    await import("../App/node_modules/codex-multi-auth/dist/lib/preemptive-quota-scheduler.js");
-  for (const slot of ["primary", "secondary"])
+test("real quota scheduler boundary for both windows", () => {
+  const { choose } = require("../App/Select.cjs");
+  for (const name of ["short", "week"])
     for (const left of [0, 4, 5, 6]) {
-      const s = new PreemptiveQuotaScheduler({
-        enabled: true,
-        remainingPercentThresholdPrimary: 0,
-        remainingPercentThresholdSecondary: 0,
-      });
-      const w = (k) => ({
-        usedPercent: k === slot ? 100 - left : 10,
-        resetAtMs: now + 3600000,
-        windowMinutes: k === "primary" ? 300 : 10080,
-      });
-      s.updateOrdinaryQuota("example", {
-        status: 200,
-        primary: w("primary"),
-        secondary: w("secondary"),
-        updatedAt: now,
-      });
-      assert.equal(s.getDeferral("example", now, { primary: 5, secondary: 5 }).defer, left <= 5);
+      const row = {
+        id: 1,
+        ref: accounts[1].ref,
+        short: 80,
+        week: 90,
+        [name]: left,
+        ready: true,
+        valid: true,
+        floor5: 5,
+        floor7: 5,
+        updated: now,
+        shortReset: now + 60000,
+        weekReset: now + 60000,
+      };
+      assert.equal(!!choose([row], { now }), left > 5);
+      assert.equal(!!choose([row], { now, pin: 1 }), left > 5);
     }
 });
 test("overnight cooldown, report and live view isolation", async () => {
@@ -145,11 +147,9 @@ test("overnight cooldown, report and live view isolation", async () => {
   assert(fs.existsSync(path.join(dir, "Reports", "Morning-2026-05-01.txt")));
   const config = { RELAY_MANAGER: dir, RELAY_VIEW: "1" };
   const copy = () =>
-    [
-      "Profiles/openai-codex-accounts.json",
-      "Profiles/account-policies.json",
-      "Reports/observations.json",
-    ].map((k) => fs.readFileSync(path.join(dir, k), "utf8"));
+    ["Profiles/workspaces.json", "Profiles/routing.json", "Reports/observations.json"].map((k) =>
+      fs.readFileSync(path.join(dir, k), "utf8"),
+    );
   const prev = copy();
   assert.equal(command("refresh", config).rows.length, 3);
   for (const cmd of ["switch", "order", "automatic", "repair", "direct", "threshold"])
@@ -188,17 +188,16 @@ test("cached pin checks cover stale data, reset boundaries and seat-specific thr
   assert(fresh(one, now));
 });
 test("live snapshots are read-only and separate logins with a shared organization", async () => {
-  const { quotaWorkspaceKey } =
-    await import("../App/node_modules/codex-multi-auth/dist/lib/quota-readiness.js");
-  const users = ["first", "second"].map((recordId) => ({
+  const users = ["first", "second"].map((recordId, i) => ({
+    ref: String(20 + i).padStart(24, "0"),
     recordId,
     enabled: true,
     accountId: "shared-org",
     email: "example@example.com",
   }));
-  const byWorkspace = Object.fromEntries(
+  const byRef = Object.fromEntries(
     users.map((a, i) => [
-      quotaWorkspaceKey(a, "shared-org"),
+      a.ref,
       {
         updatedAt: now,
         status: 200,
@@ -208,10 +207,10 @@ test("live snapshots are read-only and separate logins with a shared organizatio
       },
     ]),
   );
-  const store = { version: 3, accounts: users, pinnedAccountIndex: 1 };
-  write("Profiles/openai-codex-accounts.json", store);
-  write("Profiles/quota-cache.json", { version: 1, byAccountId: {}, byWorkspace, byEmail: {} });
-  const before = fs.readFileSync(path.join(profiles, "openai-codex-accounts.json"), "utf8");
+  const store = { version: 1, accounts: users, pinnedAccountIndex: 1 };
+  write("Profiles/workspaces.json", store);
+  write("Profiles/allowances.json", { version: 1, byAccountId: {}, byRef, byEmail: {} });
+  const before = fs.readFileSync(path.join(profiles, "workspaces.json"), "utf8");
   const d = command("live");
   assert.equal(d.live, true);
   assert.equal(d.pin, 1);
@@ -222,7 +221,7 @@ test("live snapshots are read-only and separate logins with a shared organizatio
   assert.notEqual(d.rows[0].ref, d.rows[1].ref);
   assert(!JSON.stringify(d).includes("example@example.com"));
   assert(!d.series && !d.history);
-  assert.equal(fs.readFileSync(path.join(profiles, "openai-codex-accounts.json"), "utf8"), before);
+  assert.equal(fs.readFileSync(path.join(profiles, "workspaces.json"), "utf8"), before);
 });
 test("chart covers a full day at 15-second refresh, hides gaps and old occupants", () => {
   const { series } = require("../App/Snapshot.cjs");

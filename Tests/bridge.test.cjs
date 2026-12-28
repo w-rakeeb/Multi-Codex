@@ -6,7 +6,7 @@ const fs = require("node:fs"),
   net = require("node:net");
 const { once } = require("node:events");
 // No real app, identity or network service. Exercise the local bridge, including
-// a real manager save, against disposable data under the build directory.
+// a local policy save, against disposable data under the build directory.
 const out = path.resolve(__dirname, "../build");
 fs.mkdirSync(out, { recursive: true });
 const dir = fs.mkdtempSync(path.join(out, "bridge-")),
@@ -31,10 +31,6 @@ Object.assign(process.env, {
   RELAY_MANAGER: "",
   RELAY_VIEW: "0",
   CODEX_HOME: path.join(profiles, "Codex"),
-  CODEX_MULTI_AUTH_DIR: profiles,
-  CODEX_MULTI_AUTH_CONFIG_PATH: path.join(profiles, "config.json"),
-  CODEX_MULTI_AUTH_ENFORCE_CLI_FILE_AUTH_STORE: "0",
-  CODEX_MULTI_AUTH_RUNTIME_ROTATION_PROXY: "0",
 });
 globalThis.fetch = async () => {
   throw Error("Unexpected network request.");
@@ -43,9 +39,10 @@ const bridge = require("../App/GuiBridge.cjs"),
   threshold = require("../App/Threshold.cjs");
 const json = (file, v) => fs.writeFileSync(path.join(profiles, file), JSON.stringify(v));
 const now = Date.now();
-const server = net.createServer((s) => s.destroy());
+let router;
 const accounts = Array.from({ length: 3 }, (_, i) => ({
   enabled: true,
+  ref: String(i + 1).padStart(24, "0"),
   accountId: "test-" + i,
   recordId: "profile-" + i,
   email: "user" + i + "@example.invalid",
@@ -55,43 +52,28 @@ const accounts = Array.from({ length: 3 }, (_, i) => ({
   refreshToken: "dummy-refresh-for-offline-tests-" + i,
   expiresAt: now + 3600000,
 }));
-const cache = { version: 1, byWorkspace: {}, byEmail: {}, byAccountId: {} },
+const cache = { version: 1, byRef: {}, byEmail: {}, byAccountId: {} },
   keys = [];
 test.before(async () => {
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const baseUrl = "http://127.0.0.1:" + server.address().port;
-  const fields = {
-    baseUrl,
-    nativeOpenai: true,
-    identityToken: "test-only",
-    state: "running",
-    pid: process.pid,
-  };
-  json("app-bind/runtime-rotation-app-bind.json", fields);
-  json("app-bind/runtime-rotation-app-bind-status.json", { ...fields, lastAccountIndex: 0 });
-  fs.writeFileSync(
-    path.join(startup, "Codex Multi Auth Runtime Router.cmd"),
-    'set "CODEX_MULTI_AUTH_DIR=' + profiles + '"',
-  );
-  fs.writeFileSync(
-    path.join(desktop, "config.toml"),
-    '# codex-multi-auth native provider begin\nopenai_base_url = "' + baseUrl + '"\n',
-  );
-  json("openai-codex-accounts.json", {
-    version: 3,
+  const bind = require("../App/Binding.cjs");
+  const state = bind.create(0);
+  router = await require("../App/Router.cjs").startRouter({ port: 0, secret: state.secret });
+  state.port = router.port;
+  json("connection.json", state);
+  json("router-status.json", { lastRef: accounts[0].ref });
+  fs.writeFileSync(bind.config, bind.block(state.port));
+  json("workspaces.json", {
+    version: 1,
     accounts,
     activeIndex: 0,
     activeIndexByFamily: { codex: 0 },
   });
   fs.writeFileSync(path.join(dir, "GUI", "preferences.json"), JSON.stringify({ PreferReset: true }));
-  const { quotaWorkspaceKey } =
-    await import("../App/node_modules/codex-multi-auth/dist/lib/quota-readiness.js");
   for (const a of accounts) {
-    const key = quotaWorkspaceKey(a, a.accountId);
+    const key = a.ref;
     keys.push(key);
     const p = { usedPercent: 20, resetAtMs: now + 3600000, windowMinutes: 300 };
-    cache.byWorkspace[key] = {
+    cache.byRef[key] = {
       status: 200,
       updatedAt: now,
       model: "test",
@@ -99,10 +81,10 @@ test.before(async () => {
       secondary: { ...p, windowMinutes: 10080 },
     };
   }
-  json("quota-cache.json", cache);
+  json("allowances.json", cache);
   await threshold.seed();
 });
-test.after(() => server.close());
+test.after(() => router?.stop(true));
 function order(rows, exclude = []) {
   return JSON.stringify(
     rows.map((r, i) => ({
@@ -120,7 +102,7 @@ async function run(op, val = "") {
   assert.ok(!result.error, op + " / " + result.error);
   return result;
 }
-test("Use now, live failover, exclusion, pin and resume use the actual manager commands", async (t) => {
+test("Use now, live failover, exclusion, pin and resume use the Multi Codex engine", async (t) => {
   const snap = await run("status");
   assert.equal(snap.route, "Connected");
   assert.equal(snap.pin, -1);
@@ -132,12 +114,11 @@ test("Use now, live failover, exclusion, pin and resume use the actual manager c
   assert.equal(state.pin, -1);
   assert.equal(state.routed, 0);
   assert.ok(state.rows[1].preferred);
-  cache.byWorkspace[keys[1]].secondary.usedPercent = 95;
-  json("quota-cache.json", cache);
+  cache.byRef[keys[1]].secondary.usedPercent = 95;
+  json("allowances.json", cache);
   state = await run("live");
   assert.equal(state.rows[1].preferred, false);
   assert.equal(state.rows[1].priority, 2);
-  await require("../App/Pin.cjs").load();
   let start = performance.now();
   state = await run("switch", key(2));
   t.diagnostic("Pin " + Math.round(performance.now() - start) + " ms");

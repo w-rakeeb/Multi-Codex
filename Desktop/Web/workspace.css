@@ -510,3 +510,13 @@ button.toggle {
     outline-color: Highlight;
   }
 }
+
+.profileSession {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}

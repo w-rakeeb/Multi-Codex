@@ -54,7 +54,8 @@ const clockFormatter = new Intl.DateTimeFormat(undefined, { hour: "numeric", min
 const dateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const when = (n) => clockFormatter.format(n);
 const date = (n) => dateFormatter.format(n);
-const label = (id) => prefs.Names?.[id] || d?.names?.[id] || "Workspace " + (id + 1);
+const label = (id) =>
+  prefs.Names?.[find(id)?.ref] || prefs.Names?.[id] || d?.names?.[id] || "Workspace " + (id + 1);
 const pct = (n) => (!Number.isFinite(n) || n < 0 ? "—" : Math.round(Math.min(100, n)) + "%");
 const peak = (r) =>
   (r.short >= 0 && r.short <= (r.floor5 ?? d.threshold)) ||
@@ -99,7 +100,7 @@ const panel = (body) => '<div class="panel">' + body + "</div>";
 const block = (title, body) => `<section class="block"><h2>${title}</h2>${body}</section>`;
 const chip = (text, ico, cl = "") => `<span class="status ${cl}">${icon(ico)}${text}</span>`;
 function empty() {
-  return `<section class="empty">${appLogo}<h1>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h1><p>${meta.watch ? "Refresh the classic manager to populate your workspace list." : "Sign in with Codex or connect an existing manager folder."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Open manager folder", "folder-open", "outline")}</div></section>`;
+  return `<section class="empty">${appLogo}<h1>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h1><p>${meta.watch ? "Open Connection to import your saved sign-ins." : "Sign in with Codex. Windows protects the saved session on this PC."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Import profiles", "folder-open", "outline")}</div></section>`;
 }
 
 const group = () =>
@@ -175,6 +176,9 @@ function person(r, marker = "") {
 }
 function tag(r) {
   if (r.id === d.pin) return ["Pinned", "tone"];
+  if (r.authRequired) return ["Sign in again", "warn"];
+  if (r.cooldown > Date.now()) return ["Cooling down", "warn"];
+  if (r.checkingFailed) return ["Check failed", "warn"];
   if (r.disabled) return ["Disabled", ""];
   if (!r.valid) return ["No reading", "warn"];
   if (r.excluded) return ["Auto off", ""];
@@ -236,7 +240,7 @@ function actions(r, large = false) {
     ? "Connect the router to use " + name
     : !available(r)
       ? r.disabled
-        ? name + " is disabled by the manager"
+        ? name + " is disabled"
         : r.valid && peak(r)
           ? name + " is at or below a switching limit"
           : "Refresh to check allowance for " + name
@@ -274,7 +278,7 @@ function includeToggle(r) {
   const seat = toggle("seat" + r.id, "Include " + name + " in Auto", !r.disabled && !r.excluded).replace(
     'class="toggle"',
     'title="' +
-      esc(r.disabled ? "Disabled by manager" : r.excluded ? "Include in Auto" : "Skip in Auto") +
+      esc(r.disabled ? "Workspace disabled" : r.excluded ? "Include in Auto" : "Skip in Auto") +
       '" class="toggle"' +
       (r.disabled ? " disabled" : ""),
   );
@@ -310,7 +314,7 @@ function home() {
   const warn = meta.watch
     ? companion()
     : !connected()
-      ? `<div class="note">${icon("unplug")}${d.route === "Direct" ? "Direct mode is on." : "Router offline."}${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`
+      ? `<div class="note">${icon("unplug")}${d.route === "Direct" ? "Direct mode is on." : d.route === "Legacy" ? "Previous router still active." : "Router offline."}${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`
       : "";
   const tools = `<div class="toolbar titleline">
  <button class="filter" data-op="scope" aria-label="Filter workspaces, ${title}"><strong>${title}</strong> <span>${visible.length}</span>${icon("down")}</button>
@@ -527,7 +531,8 @@ function detailBody(r) {
   return `<div class="detailHead"><div class="figures">${rate(r, "short")}${rate(r, "week")}</div>${grow}${actions(r, true)}</div>
  ${plot(r.id, true)}
  <div class="resetTimes"><span>5-hour reset <strong>${fmt(r.shortReset)}</strong></span><span>Weekly reset <strong>${fmt(r.weekReset)}</strong></span></div>
- <div class="titleline">${includeToggle(r)} Include in Auto ${grow}${btn("rename:" + r.id, "Rename", "", "outline")}</div>`;
+ <div class="titleline">${includeToggle(r)} Include in Auto ${grow}${btn("rename:" + r.id, "Rename", "", "outline")}</div>
+ ${meta.watch ? "" : '<div class="profileSession">' + btn("reauth:" + r.id, "Sign in again", "log-in", "outline") + grow + btn("removeProfile:" + r.id, "Remove", "", "danger") + "</div>"}`;
 }
 function detail(id) {
   const r = find(id);
@@ -539,8 +544,8 @@ function detail(id) {
 }
 function handoff() {
   modal(
-    "Live view is read-only",
-    "<p>Exit Workspace Switcher from its system tray menu, then take control from Connection. This keeps two apps from changing your router at once.</p>" +
+    "Viewing saved workspaces",
+    "<p>Close the previous switcher and import your sign-ins under Connection. Your previous files stay in place.</p>" +
       footer("nav:connection", "Open connection"),
   );
 }
@@ -759,7 +764,7 @@ function invoke(s, anchor) {
       }
       if (v.startsWith("seat")) {
         const r = find(+v.slice(4));
-        if (!r || r.disabled) return toast("This account is disabled by the manager.");
+        if (!r || r.disabled) return toast("This workspace is disabled.");
 
         return saveOrder(group().map((x) => (x === r ? { ...x, excluded: !r.excluded } : x)));
       }
@@ -795,25 +800,40 @@ function invoke(s, anchor) {
       $("#field").select();
       return;
     case "saveName":
-      post("rename", { id, name: field });
+      post("rename", { id, ref: find(id)?.ref, name: field });
       return;
     case "automatic":
     case "signin":
       change(op);
       return;
-    case "control":
-      if (meta.classic) return handoff();
+    case "reauth":
+      if (find(id)?.ref) change("signin", find(id).ref);
+      return;
+    case "cancelLogin":
+      delete dialog.dataset.login;
+      post("cancelLogin");
+      return;
+    case "removeProfile":
+      if (!find(id)?.ref) return;
       modal(
-        "Take control of shared profiles?",
-        "<p>Multi Codex will use the same profile store and router. Switching, thresholds and priority changes will apply across projects. Keep the classic app closed.</p>" +
-          footer("take", "Take control"),
+        "Remove " + label(id) + "?",
+        "<p>This removes its saved session from Multi Codex on this PC. Your Codex account, desktop login and original imported files stay in place.</p>" +
+          footer("forgetProfile:" + find(id).ref, "Remove workspace"),
       );
       return;
-    case "take":
-      post("control", true);
+    case "forgetProfile":
+      if (d.rows.some((r) => r.ref === v)) change("forgetProfile", v);
       return;
-    case "observe":
-      post("control", false);
+    case "import":
+      if (meta.classic) return handoff();
+      modal(
+        "Import saved sign-ins?",
+        "<p>Multi Codex will protect the imported sessions for this Windows user. Check the order and threshold before connecting. Keep the previous manager closed.</p>" +
+          footer("importNow", "Import profiles"),
+      );
+      return;
+    case "importNow":
+      post("import");
       return;
     case "detach":
       modal(
@@ -1090,7 +1110,8 @@ function data(packet, isLive) {
       d.threshold === packet.threshold &&
       JSON.stringify(d.resetClock) === JSON.stringify(packet.resetClock) &&
       JSON.stringify(d.rows) === JSON.stringify(packet.rows) &&
-      JSON.stringify(d.names) === JSON.stringify(packet.names)
+      JSON.stringify(d.names) === JSON.stringify(packet.names) &&
+      JSON.stringify(d.engine) === JSON.stringify(packet.engine)
     )
       return;
   }
@@ -1166,6 +1187,20 @@ function receive(m) {
       if (changed) draw();
       break;
     }
+    case "login":
+      if (m.active) {
+        modal(
+          "Sign in with Codex",
+          '<p>Complete sign-in in your browser. Return here when it finishes.</p><div class="actionRow">' +
+            btn("cancelLogin", "Cancel sign-in", "", "outline") +
+            "</div>",
+        );
+        dialog.dataset.login = "1";
+      } else if (dialog.dataset.login) {
+        delete dialog.dataset.login;
+        if (dialog.open) dialog.close();
+      }
+      break;
     case "busy":
       busy = m.action || true;
       tick();
@@ -1205,5 +1240,11 @@ function receive(m) {
       break;
   }
 }
+dialog.addEventListener("close", () => {
+  if (dialog.dataset.login && !dialog.open) {
+    delete dialog.dataset.login;
+    post("cancelLogin");
+  }
+});
 window.chrome.webview.addEventListener("message", (e) => receive(e.data));
 post("ready");

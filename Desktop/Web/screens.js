@@ -1,6 +1,6 @@
 "use strict";
 function companion() {
-  return `<div class="note">${icon("eye")}<span>Live view reads the classic manager. Shared routing stays under its control.</span>${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`;
+  return `<div class="note">${icon("eye")}<span>Viewing saved readings. Import profiles to manage them in Multi Codex.</span>${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`;
 }
 const lines = (s) => `<div class="copy">${esc(s)}</div>`;
 const symbols = {
@@ -182,7 +182,7 @@ function nightPage() {
         setting(
           "Router recovery",
           meta.watch
-            ? "The classic manager owns the router. Multi Codex only monitors this connection."
+            ? "Import these sign-ins and reconnect to enable router recovery."
             : "After two offline checks, restart the router on its original port only if it has stopped.",
           chip(
             meta.watch ? "Monitoring" : night && prefs.RefreshSeconds ? "Armed" : "Standby",
@@ -218,62 +218,84 @@ function nightPage() {
   );
 }
 function connection() {
+  const ready = d.route === "Connected";
+  const requests = d.engine?.requests || 0;
+  const state = d.route === "Legacy" ? "Previous router" : d.route;
+  const info = ready
+    ? requests || d.engine?.sockets
+      ? requests.toLocaleString() +
+        (requests === 1 ? " request" : " requests") +
+        " since startup · " +
+        (d.engine?.sockets || 0) +
+        (d.engine?.sockets === 1 ? " open connection" : " open connections")
+      : "Listening on this PC. Reopen Codex if it was running when you connected."
+    : d.route === "Legacy"
+      ? "Reconnect to move routing here. Current requests stay with the previous router."
+      : "Connect to route new requests through your saved workspaces.";
+  if (meta.shared)
+    return (
+      block(
+        "Import",
+        panel(
+          setting(
+            "Previous profiles",
+            esc(prefs.Manager),
+            btn("detach", "Disconnect folder", "", "outline"),
+          ) +
+            setting(
+              "Copy into Multi Codex",
+              meta.classic
+                ? "Close the previous switcher first."
+                : "Import authorized sign-ins into protected storage on this PC.",
+              btn("import", "Import profiles", "log-in", "primary", "", meta.classic),
+            ),
+        ),
+      ) +
+      "<p>Your previous profiles will stay in place. Once imported, review your switching order and choose Reconnect.</p>"
+    );
   return (
     block(
-      "Workspace source",
+      "Workspaces",
       panel(
         setting(
-          meta.shared ? "Classic manager" : "Multi Codex profiles",
-          meta.shared ? esc(prefs.Manager) : "Separate storage in the Data folder beside Multi Codex.",
-          meta.shared
-            ? btn("detach", "Disconnect folder", "", "outline")
-            : btn("link", "Open folder", "folder-open", "outline"),
+          "Saved sign-ins",
+          "Protected for this Windows user. Select a workspace to renew or remove it.",
+          btn("signin", "Add workspace", "plus", "outline"),
         ) +
-          (meta.shared
+          (!d.rows.length
             ? setting(
-                "Control shared routing",
-                meta.classic
-                  ? "Exit the classic manager from its tray menu before taking control."
-                  : meta.watch
-                    ? "Shared routing is read-only. Taking control enables account changes."
-                    : "Multi Codex can now change the shared router and its workspace policies.",
-                btn(
-                  meta.watch ? "control" : "observe",
-                  meta.watch ? "Take control" : "Switch to read-only",
-                  meta.watch ? "power" : "eye",
-                  "outline",
-                ),
+                "Previous installation",
+                "Choose the folder that contains Profiles and Reports.",
+                btn("link", "Import profiles", "folder-open", "outline"),
               )
-            : "") +
-          setting(
-            "Add a workspace",
-            "Use the browser to authorize a Codex workspace.",
-            btn("signin", "Add workspace", "plus", "outline"),
-          ),
+            : ""),
       ),
     ) +
     block(
-      "Local router",
+      "Multi Codex router",
       panel(
-        setting(
-          "Desktop connection",
-          "Connection changes may interrupt requests and require restarting Codex.",
-          chip(esc(d.route), "radio", d.route === "Connected" ? "good" : "low"),
-        ) +
+        setting("Desktop connection", info, chip(esc(state), "radio", ready ? "good" : "low")) +
           setting(
             "Reconnect",
-            "Connect the desktop app to the local router.",
-            btn("reconnect", "Reconnect", "unplug", "outline", "", d.route === "Connected"),
+            "Start the local router at Windows sign-in, even when this window is closed.",
+            btn("reconnect", "Reconnect", "unplug", "outline", "", ready || !d.rows.length),
           ) +
           setting(
             "Repair connection",
-            "Restore the link between Codex and the router.",
-            btn("repair", "Repair", "rotate-ccw", "outline"),
+            "Check the local listener and restore its startup entry.",
+            btn("repair", "Repair", "rotate-ccw", "outline", "", !d.rows.length || d.route === "Legacy"),
           ) +
           setting(
             "Direct mode",
-            "Disconnect routing and use the desktop login.",
-            btn("direct", "Use direct mode", "power", "outline", "", d.route === "Direct"),
+            "Remove the desktop binding and router startup entry.",
+            btn(
+              "direct",
+              "Use direct mode",
+              "power",
+              "outline",
+              "",
+              d.route === "Direct" || d.route === "Legacy",
+            ),
           ),
       ),
     )
@@ -306,7 +328,7 @@ function settings() {
           setting(
             "Refresh interval",
             meta.watch
-              ? "How often Multi Codex reads the latest classic snapshot."
+              ? "How often to read the previous installation’s saved readings."
               : "Check all saved workspaces for updated limits and resets.",
             `<select id="interval" aria-label="Refresh interval">${[15, 30, 60, 120, 300, 600, 0].map((n) => `<option value="${n}" ${n === prefs.RefreshSeconds ? "selected" : ""}>${!n ? "Manual checks" : n < 60 ? n + " seconds" : n === 60 ? "1 minute" : n / 60 + " minutes"}</option>`).join("")}</select>`,
           ) +
@@ -457,8 +479,7 @@ function routing() {
             btn("signin", "Add workspace", "plus", "outline"),
           ),
         )) +
-    '<p class="seqHint">On Overview, choose <b>Use now</b> to keep Auto on. <b>Pin</b> pauses Auto until you unpin. You can still pin a workspace you’ve turned off here.</p>' +
-    (d.rows.length > 9 ? "<p>Workspaces after position nine share the ninth priority level.</p>" : "")
+    '<p class="seqHint">On Overview, choose <b>Use now</b> to keep Auto on. <b>Pin</b> pauses Auto until you unpin. You can still pin a workspace you’ve turned off here.</p>'
   );
 }
 function screen() {

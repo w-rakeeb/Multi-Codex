@@ -20,18 +20,20 @@ Invoke-WebRequest "https://nodejs.org/dist/$node/win-x64/node.exe" -OutFile "$de
 if ((Get-FileHash "$dest\Runtime\node.exe").Hash -ne $hash) { throw 'Node runtime checksum mismatch.' }
 if ((Get-AuthenticodeSignature "$dest\Runtime\node.exe").Status -ne 'Valid') { throw 'Node runtime signature could not be verified.' }
 Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$node/LICENSE" -OutFile "$dest\Runtime\LICENSE.txt"
-& "$dest\Runtime\node.exe" --test Tests/engine.test.cjs Tests/routing.test.cjs Tests/bridge.test.cjs
+& "$dest\Runtime\node.exe" --test "Tests/*.test.cjs"
 if ($LASTEXITCODE) { throw 'Engine tests failed.' }
 dotnet publish Desktop/Relay.csproj -c Release -o $dest
 if ($LASTEXITCODE) { throw 'Desktop publish failed.' }
 & ./Tests/reset-clock.ps1 -AssemblyPath "$dest\Multi Codex.dll"
 
-# Never package an installation directory. Only copy source and clean npm dependencies.
+# Allow only engine sources and the WebSocket transport. Never package a working installation.
 New-Item -ItemType Directory "$dest\App" | Out-Null
-Copy-Item App/*.cjs,App/*.mjs,App/package*.json "$dest\App"
-Copy-Item -LiteralPath App/node_modules -Destination "$dest\App\node_modules" -Recurse
+Copy-Item App/*.cjs,App/package*.json "$dest\App"
+New-Item -ItemType Directory "$dest\App\node_modules" | Out-Null
+Copy-Item -LiteralPath App/node_modules/ws -Destination "$dest\App\node_modules\ws" -Recurse
+Copy-Item App/node_modules/ws/LICENSE "$dest\Notices\ws-LICENSE.txt"
 Copy-Item Media/*-LICENSE.txt "$dest\Notices"
-Copy-Item README.md "$dest"
+Copy-Item README.md,ENGINE.md "$dest"
 # Include only the synthetic illustrations referenced from the offline guide.
 New-Item -ItemType Directory "$dest\Media" | Out-Null
 Copy-Item -LiteralPath 'Media/Workspaces.png','Media/Routing.png','Media/Compact.png' -Destination "$dest\Media"

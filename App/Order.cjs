@@ -1,9 +1,6 @@
 "use strict";
-const fs = require("node:fs");
-const path = require("node:path");
-const { profiles } = require("./Paths.cjs");
-const policy = () => import("./node_modules/codex-multi-auth/dist/lib/account-policy.js");
-const db = () => JSON.parse(fs.readFileSync(path.join(profiles, "openai-codex-accounts.json"), "utf8"));
+const { roster: db } = require("./Storage.cjs");
+const p = require("./Policy.cjs");
 const exclude = "switcher-excluded",
   rank = "switcher-rank-",
   slot = "switcher-slot-";
@@ -41,23 +38,23 @@ async function validateRoster(info) {
   return accounts;
 }
 async function describe(rows, data) {
-  const p = await policy(),
-    store = await p.loadAccountPolicyStore(),
+  const store = p.load(),
     { accounts } = db();
   for (const r of rows) {
     const a = data.accounts.find((x) => x.index === r.id),
       q = a?.quota;
-    const x = p.resolveAccountPolicy(store, accounts[r.id], r.id);
+    const x = store.accounts[accounts[r.id].ref];
     const ours = x?.tags.includes(exclude);
     r.disabled = !a?.enabled || !!x?.drained || (!!x?.paused && !ours) || !!x?.emergencyOnly;
     r.valid =
+      !q?.failed &&
       (q?.status === 200 || (q?.status === 429 && (r.short === 0 || r.week === 0))) &&
       r.short >= 0 &&
       (!q.secondary || r.week >= 0);
     r.excluded = !!ours;
     r.manualAccess = !!x?.tags.includes(manual);
-    r.floor5 = x?.minRemainingPercent5h ?? 0;
-    r.floor7 = x?.minRemainingPercent7d ?? 0;
+    r.floor5 = x?.minRemainingPercent5h ?? 5;
+    r.floor7 = x?.minRemainingPercent7d ?? 5;
     r.rank = num(x, rank) || 1;
     r.position = num(x, slot) || num(x, rank) || r.id + 1;
     r.holding = !!x?.tags.includes(hold) && x.priority === 0;
@@ -68,8 +65,7 @@ async function describe(rows, data) {
   }
 }
 async function configure(serialized, data) {
-  const list = JSON.parse(serialized),
-    p = await policy();
+  const list = JSON.parse(serialized);
   if (
     !Array.isArray(list) ||
     list.length !== data.accounts.length ||
@@ -95,8 +91,8 @@ async function configure(serialized, data) {
   if (!list.some((r) => !r.excluded && data.accounts[r.id].enabled))
     throw Error("Keep at least one account in Auto.");
   const accounts = await validateRoster(data);
-  await p.updateAccountPolicyStore((store) => {
-    const current = list.map((r) => p.resolveAccountPolicy(store, accounts[r.id], r.id));
+  await p.update((store) => {
+    const current = list.map((r) => store.accounts[accounts[r.id].ref]);
     if (
       !list.some(
         (r, i) =>
@@ -110,9 +106,8 @@ async function configure(serialized, data) {
       throw Error("Keep at least one enabled account in Auto.");
     for (const r of list) {
       const a = accounts[r.id],
-        key = p.getAccountPolicyKey(a, r.id);
-      p.migrateAccountPolicyToSeatKey(store, a, r.id);
-      p.upsertAccountPolicy(store, key, (x) => {
+        key = a.ref;
+      p.edit(store, key, (x) => {
         if (!managed(x) && x.priority !== base(x))
           throw Error("External priority detected. Review the router policy first.");
         const mine = x.tags.includes(exclude);
@@ -144,16 +139,15 @@ async function prefer(data, target, { resumePin = false, drain = false } = {}) {
     throw Error("Resume Auto before using an account now.");
   if (target && !require("./Snapshot.cjs").canPin(target))
     throw Error("This account is outside Auto or has no fresh allowance.");
-  const accounts = await validateRoster(data),
-    p = await policy();
+  const accounts = await validateRoster(data);
   if (target && !sameSeat(target.ref, data.accounts[target.id]?.ref))
     throw Error("Workspace changed. Refresh and retry.");
-  const key = target && p.getAccountPolicyKey(accounts[target.id], target.id);
-  await p.updateAccountPolicyStore((store) => {
+  const key = target && accounts[target.id].ref;
+  await p.update((store) => {
     let dirty = false;
     if (target) {
       for (let i = 0; i < accounts.length; i++) {
-        const x = p.resolveAccountPolicy(store, accounts[i], i);
+        const x = store.accounts[accounts[i].ref];
         if (x && x.priority === 0 && !managed(x))
           throw Error("External priority detected. Review the router policy first.");
       }
@@ -161,12 +155,11 @@ async function prefer(data, target, { resumePin = false, drain = false } = {}) {
     for (const x of Object.values(store.accounts)) {
       if (!x.tags.includes(override) && !x.tags.includes(hold) && !(target && x.tags.includes(recovery)))
         continue;
-      p.upsertAccountPolicy(store, x.accountKey, clean);
+      p.edit(store, x.accountKey, clean);
       dirty = true;
     }
     if (target) {
-      p.migrateAccountPolicyToSeatKey(store, accounts[target.id], target.id);
-      p.upsertAccountPolicy(store, key, (x) => {
+      p.edit(store, key, (x) => {
         if (
           x.priority !== base(x) ||
           x.paused ||
@@ -190,15 +183,14 @@ async function prefer(data, target, { resumePin = false, drain = false } = {}) {
 // An excluded seat can still be pinned explicitly. When Auto resumes, restore
 // only the pause that belongs to this app and leave external pauses alone.
 async function manualAccess(data, r, enable) {
-  const accounts = await validateRoster(data),
-    p = await policy();
+  const accounts = await validateRoster(data);
   if (!sameSeat(r.ref, data.accounts[r.id]?.ref)) throw Error("Workspace changed. Refresh and retry.");
-  const key = p.getAccountPolicyKey(accounts[r.id], r.id);
-  await p.updateAccountPolicyStore((store) => {
+  const key = accounts[r.id].ref;
+  await p.update((store) => {
     const current = store.accounts[key];
     if (!current?.tags.includes(exclude) || current.drained) return { dirty: false };
     if (!enable && !current.tags.includes(manual)) return { dirty: false };
-    p.upsertAccountPolicy(store, key, (x) => {
+    p.edit(store, key, (x) => {
       x.paused = !enable;
       x.tags = x.tags.filter((t) => t !== manual);
       if (enable) x.tags.push(manual);
@@ -216,10 +208,9 @@ async function reconcile(data, rows, now = Date.now(), routed = -1) {
   const pinned = active(data.selection.pinnedIndex);
   const current = rows.find((r) => r.preferred || r.holding);
   if (current) {
-    const p = await policy(),
-      store = await p.loadAccountPolicyStore(),
+    const store = p.load(),
       { accounts } = db();
-    const x = p.resolveAccountPolicy(store, accounts[current.id], current.id);
+    const x = store.accounts[accounts[current.id].ref];
     const deadline = num(x, until);
     const spent =
       current.valid &&
@@ -242,7 +233,7 @@ async function reconcile(data, rows, now = Date.now(), routed = -1) {
     const canPin = require("./Snapshot.cjs").canPin;
     const candidate = rows.find((r) => r.id === routed);
     if (candidate && canPin(candidate, now)) {
-      const earlier = rows.filter((r) => !r.excluded && !r.disabled && r.rank < candidate.rank);
+      const earlier = rows.filter((r) => !r.excluded && !r.disabled && r.position < candidate.position);
       if (
         earlier.length &&
         earlier.every((r) => r.valid && (r.short <= r.floor5 || (r.week >= 0 && r.week <= r.floor7)))

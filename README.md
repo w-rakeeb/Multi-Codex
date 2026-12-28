@@ -2,6 +2,8 @@
 
 Track five-hour and weekly Codex usage on Windows. Pin a workspace, choose the next one or let Multi Codex switch automatically.
 
+Version 5 includes its own account manager and local router.
+
 [Download the Windows x64 ZIP](https://github.com/w-rakeeb/Multi-Codex/releases/latest) · [Report a problem](https://github.com/w-rakeeb/Multi-Codex/issues)
 
 ![Multi Codex in Presence with a six-hour allowance chart and five workspaces](Media/Workspaces.png)
@@ -10,27 +12,25 @@ The screenshots use fictional profiles and illustrative readings. The installed 
 
 ## Start here
 
-1. Extract the complete ZIP into a writable folder on Windows 10 or 11 x64. Use a stable path. Keep the files together.
-2. Run **Multi Codex.exe**. The release includes .NET and Node.js. If the window cannot start, install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-3. Choose **Sign in** to open the Codex sign-in flow. Use only workspaces you are authorized to use. Add more workspaces with the plus button on Overview.
-4. To route desktop requests, finish ongoing work, select **Settings → Connection → Reconnect** and reopen the desktop client. To undo the binding, select **Use direct mode** and restart the client.
+1. Install and sign in to the official Codex desktop app from the Microsoft Store. This release supports Windows 10 and 11 x64 with file-based Codex sign-in. The desktop session must remain signed in.
+2. Extract the entire [latest ZIP](https://github.com/w-rakeeb/Multi-Codex/releases/latest) to a stable, private, writable location. Run **Multi Codex.exe**. The ZIP contains .NET and Node.js. The app also needs [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
+3. Choose **Sign in**. Multi Codex starts the installed Codex client in a temporary profile. Finish authorization in your browser and select the workspace there. **Cancel sign-in** closes the pending flow. Use **+** to add another sign-in.
+4. Review the order, Auto switches and threshold. When you are ready, open **Settings → Connection → Reconnect**. Quit and reopen Codex to load the new address. **Connection** shows accepted requests and open connections since the local router started.
+5. Select a workspace name to rename it, sign in again or remove it from this PC. Reauthentication must match both the user and workspace. Removing a saved sign-in leaves your OpenAI account, desktop login and any original import source intact.
 
-Use **Settings → Updates → Check for updates** to query the latest stable release on GitHub. If the API is unavailable, Multi Codex checks the public release redirect for this repository. Review the notes before downloading. Exit Multi Codex from the tray before upgrading. Back up your private Data folder, keep your installation path stable and replace only application files. The Windows build is unsigned.
+Only use accounts you are authorized to access. Make sure each included workspace is allowed to receive the content you send. A new request can include prior context. Pin a workspace or use direct mode when content must stay with one account.
 
-### Upgrading from Codex Multi or Relay
+### Updating or importing previous versions
 
-1. Exit the previous app from the tray and back up **Data**. Keep the existing installation folder because your router may refer to its path.
-2. Open the **Multi Codex** folder inside the new ZIP. Copy its contents beside your existing **Data** folder. Keep your private files in place.
-3. Run **Multi Codex.exe**. The app recognizes the previous automatic startup command for **Codex Multi.exe** or **Relay.exe** in this folder. It leaves disabled startup and custom commands alone.
-4. Replace shortcuts to the previous executable. Check your workspace list and startup preference before retiring the old executable.
+- **4.4.0 and earlier** may reject GitHub’s redirect after the repository rename. Download the new ZIP once using the link above. Future updates are listed under **Settings → Updates → Check for updates**. Downloads open in your browser. Windows releases are unsigned.
+- Finish active work, close Codex, exit the previous tray app and back up **Data**. Replace the application files, including the whole **App** subfolder. Keep your private **Data** and your installation path. If you used Codex Multi or Relay, point shortcuts to **Multi Codex.exe**.
+- If version 5 detects a previous installation it opens in read-only mode. Open **Settings → Connection → Import profiles**. On a fresh installation, **Import profiles** lets you choose a previous folder containing Profiles and Reports. Import only from your own trusted local folder. The importer will not overwrite a local workspace list.
+- Check the imported names, order, exclusions and threshold before choosing **Reconnect**. Multi Codex uses the previous reading when it can match the full list. Otherwise it imports the sign-ins with fresh workspace references and default order. A confirmed connection retires the recognized older startup launcher and starts the built-in router. Restart Codex to finish.
+- Keep the previous manager closed. Its original files remain private and may contain unencrypted sessions. Renewing a sign-in in two managers can invalidate it. Reauthorize in Multi Codex if the session expires.
 
-The blue Codex logo appears beside workspace names. The black icon with a purple underscore identifies the Windows app in the title bar, tray and taskbar. Both images are bundled locally.
+### Returning to direct mode
 
-### Already using the classic manager?
-
-Choose **Settings → Connection → Open folder** and select your trusted manager directory containing Profiles and Reports. Multi Codex opens a read-only live view of existing readings. The classic manager must have recorded at least one refresh. Multi Codex does not import your saved sign-ins into a second store.
-
-To control the same profiles, exit the classic app using its tray menu and choose **Settings → Connection → Take control**. Changes to routing and thresholds now affect those shared profiles. Keep only one manager in control, including at sign-in. **Switch to read-only** stops further edits and preserves the current routing settings. Disconnecting the folder only changes the selected source.
+Select **Settings → Connection → Use direct mode** before moving or uninstalling a bound copy. Quit and reopen Codex. This removes the Multi Codex provider block and router startup entry. Existing connections can finish. Other lines in the Codex configuration stay in place. If another tool changes the provider settings, Multi Codex stops before replacing them. Review your local backup under **Data/Profiles/Recovery** before editing the configuration yourself.
 
 ## Resize and arrange the window
 
@@ -71,7 +71,7 @@ The router makes a decision on each **new request**. It cannot transfer an in-fl
 ### Order and recovery
 
 - Drag a row by its handle, click the number for a move menu, or focus the handle and press **Alt + ↑ / ↓**. **Settings → Routing** also provides move buttons and per-account controls.
-- **In order** starts with the first eligible account. Moving a row selects this mode. If Auto has moved down the list, a reset on an earlier account leaves the healthy fallback in use while Multi Codex monitors it. The router supports nine priority levels. Additional positions share the last level.
+- **In order** starts with the first eligible account. Moving a row selects this mode. If Auto has moved down the list, a reset on an earlier account leaves the healthy fallback in use. The router respects the position of every workspace.
 - **Adaptive** gives included accounts equal priority and keeps the saved positions for later. **Business first** and **Restore sign-in order** are available in the same menu.
 - **Use now** ends at the next threshold or allowance reset. Choosing another account, excluding the selection or pinning a workspace also clears it.
 - **Prefer newly reset accounts** waits until all included accounts reach their limits. It gives priority to a recovered account after a fresh check confirms capacity. It leaves a healthy pool alone.
@@ -85,15 +85,19 @@ The small mark in each allowance bar shows the switching threshold for that work
 - **Live** watches local router and usage changes about once a second. **Settings → General → Refresh interval** controls separate checks of every workspace, including idle accounts. The countdown beside Refresh shows when the next check is due. Manual refresh and local live updates work independently.
 - Click a workspace name or expand the chart to inspect exact reset times and 1, 6 or 24 hours of usage. Both series use the time each reading was observed. A solid line tracks the five-hour allowance. A dashed line tracks the weekly allowance. Gaps indicate missing data. Hover or focus the chart and press the arrow keys to inspect readings.
 - **Activity** groups changes by day. **Reports** shows the last 24 hours of observed usage in percentage points. Select a workspace name to see its history. Time to threshold uses up to an hour of recent activity and needs at least five minutes of readings. Gaps in monitoring can hide changes.
-- The local router runs independently. **Keep Multi Codex open or in the tray** for live updates, background quota checks, temporary priority cleanup, reset preference, alerts and reporting. To quit, right-click the tray icon and choose **Exit Multi Codex**.
+- The local router runs independently and checks stale readings when a new request arrives. It can apply the threshold, order, reset preference and pins with the window closed. **Keep Multi Codex open or in the tray** for timed background checks, live charts, overnight recovery, alerts and reporting. To quit, right-click the tray icon and choose **Exit Multi Codex**.
 - **Settings → Overnight** can keep Windows awake from 10 PM to 8 AM local time. With automatic refresh and control enabled, the app watches for a stopped router and writes a local morning report. Keep Codex open for local scheduled work. Scheduling and linked services may still depend on the signed-in account.
 - **Ctrl + ,** opens settings. **F5** refreshes the workspaces. **Escape** closes menus or dialogs and returns to Overview from a secondary page. Windows reduced-motion preferences take precedence.
 
 ## Local storage and network access
 
-Multi Codex stores settings, usage snapshots, embedded browser files and its own profile store in **Data** beside the executable. The saved window geometry lives in **Data/GUI/window.json**. Treat the entire Data folder as private. The manager may contain credential material. Do not upload Data, report files, authentication URLs or webhook URLs in issues.
+Multi Codex stores preferences, usage history, browser data and profiles in **Data** beside the executable. The window geometry is in **Data/GUI/window.json**. Windows Data Protection protects each saved session for the current Windows user. Treat all of **Data** as private, including connection settings, backups and reports. Keep the application in a folder writable only by trusted users. Never share sign-in links, authentication files or webhook URLs.
 
-The local engine uses [codex-multi-auth](https://github.com/ndycode/codex-multi-auth) to access configured accounts and run its loopback router. Desktop binding changes the Codex configuration and creates a router startup entry. Use direct mode before removing a bound installation. The app reads local scheduler metadata for status summaries. GitHub update checks are on demand. Optional Discord alerts use a webhook protected by Windows for the current user. Multi Codex sends event summaries using profile numbers. No webhook is configured by default.
+The [official Codex app-server](https://developers.openai.com/codex/app-server/) handles browser authorization in an isolated Codex home. The Multi Codex engine handles account storage, renewal, readings, ordering, private loopback routing and desktop binding. The app requires no other workspace manager. It never writes the desktop sign-in file. The router compares the incoming bearer credential with the local desktop session, replaces it with the selected workspace credential for approved Codex routes, and sends requests only to the Codex service. It listens on IPv4 loopback and rejects browser-originated requests. Prompts and model output are streamed without a prompt log.
+
+A rate limit can move a future request to a different eligible workspace. The router preserves running streams and never replays a partially delivered answer. If a previous response identifier belongs to another connection, Codex may need to send the full context again. Some features, including schedules and connected services, remain tied to the desktop login. See [Engine behavior and verification](ENGINE.md) for implementation details and limitations.
+
+The app reads local scheduler metadata for status summaries. GitHub update checks are on demand. Optional Discord alerts use a webhook protected for this Windows user and send event summaries with profile numbers. No webhook is configured by default.
 
 ## Build and test
 
@@ -103,7 +107,7 @@ Use PowerShell 7 on Windows x64, .NET SDK 8, and Node.js 24 with npm.
 ./build.ps1
 ```
 
-The build installs locked dependencies without package install scripts, tests the engine in a separate directory, publishes a self-contained Windows host and creates a ZIP in **build**. The web interface, Geist and Phosphor icons are embedded in the desktop assembly. Runtime and asset notices ship with the package.
+The build installs the pinned WebSocket transport without package scripts, runs isolated engine tests, checks the bundled Node runtime and publishes a self-contained Windows host and ZIP in **build**. The web interface, Geist and Phosphor icons are embedded in the desktop assembly. Runtime and asset notices ship with the package.
 
 To test local reset times, run `./Tests/reset-clock.ps1 -AssemblyPath` followed by the path to the built **Multi Codex.dll** in PowerShell 7. The test leaves Windows settings unchanged.
 
@@ -116,6 +120,6 @@ $env:DPI = '1.5'
 node Tests/interface.cjs
 ~~~
 
-The app embeds [Geist](https://github.com/vercel/geist-font) and [Phosphor](https://github.com/phosphor-icons/core). Their licenses are in **Media** and in the release notices.
+The app uses [ws](https://github.com/websockets/ws) for WebSocket framing. It embeds [Geist](https://github.com/vercel/geist-font) and [Phosphor](https://github.com/phosphor-icons/core). Their licenses are in **Media** and in the release notices.
 
 Multi Codex is independent software and is not affiliated with OpenAI.

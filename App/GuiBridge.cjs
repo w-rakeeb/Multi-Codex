@@ -1,50 +1,14 @@
 "use strict";
-const fs = require("fs"),
-  path = require("path"),
-  { spawnSync } = require("child_process");
-const { root, profiles } = require("./Paths.cjs"),
-  desktop = path.join(process.env.USERPROFILE, ".codex");
-const { observer, shared, reports } = require("./Paths.cjs");
+const fs = require("node:fs"),
+  path = require("node:path");
+const { root, observer, shared, reports } = require("./Paths.cjs");
+const storage = require("./Storage.cjs");
+const { current: lastUsed, roster, rosterFile } = storage;
 const threshold = require("./Threshold.cjs");
-function lastUsed() {
-  try {
-    const s = JSON.parse(
-      fs.readFileSync(path.join(profiles, "app-bind", "runtime-rotation-app-bind-status.json"), "utf8"),
-    );
-    return Number.isInteger(s.lastAccountIndex) ? s.lastAccountIndex : -1;
-  } catch {
-    return -1;
-  }
-}
 const conn = require("./Connection.cjs");
-const manager = path.join(__dirname, "node_modules", "codex-multi-auth", "scripts", "codex-multi-auth.js");
-function run(...args) {
-  const env = {
-    ...process.env,
-    CODEX_HOME: args[0] === "rotation" ? desktop : path.join(profiles, "Codex"),
-    CODEX_MULTI_AUTH_APP_BIND_CODEX_HOME: desktop,
-    CODEX_MULTI_AUTH_DIR: profiles,
-    CODEX_MULTI_AUTH_CONFIG_PATH: path.join(profiles, "config.json"),
-    CODEX_MULTI_AUTH_ENFORCE_CLI_FILE_AUTH_STORE: "0",
-    CODEX_MULTI_AUTH_RUNTIME_ROTATION_PROXY: "0",
-  };
-  const r = spawnSync(process.execPath, [manager, ...args], {
-    env,
-    cwd: root,
-    encoding: "utf8",
-    timeout: 95000,
-    windowsHide: true,
-  });
-  if (r.status !== 0) throw Error("Manager command failed. Check your connection and refresh.");
-  return r.stdout;
-}
+const { route } = conn;
 const { limits, row, fresh, canPin, series: makeSeries } = require("./Snapshot.cjs");
-async function route() {
-  const f = path.join(desktop, "config.toml");
-  if (!fs.existsSync(f) || !fs.readFileSync(f, "utf8").includes("# codex-multi-auth native provider begin"))
-    return "Direct";
-  return (await conn.connected()) ? "Connected" : "Offline";
-}
+const { refresh } = require("./Usage.cjs");
 async function main(op, num) {
   // Network probes run independently of this serialized local command stream.
   const checked = op === "checked";
@@ -72,14 +36,51 @@ async function main(op, num) {
   }
   const using = op === "use" || op === "useAuto";
   if (op === "dashboard") return night.dashboard();
-  if (
-    !fs.existsSync(path.join(profiles, "openai-codex-accounts.json")) &&
-    ["status", "refresh", "live"].includes(op)
-  )
+  if (!fs.existsSync(rosterFile) && ["status", "refresh", "live"].includes(op))
     return { route: await route(), threshold: 5, pin: -1, routed: -1, rows: [] };
-  if (op === "added") {
+  if (op === "import") {
+    const accurate = await require("./Import.cjs").importProfiles(num);
+    message = accurate
+      ? "Order and sign-ins imported. Choose Reconnect when ready."
+      : "Sign-ins imported. Review your order and threshold before connecting.";
+  } else if (op === "forgetProfile") {
+    const current = roster();
+    const index = current.accounts.findIndex((a) => a.ref === num);
+    if (index < 0 || !storage.isRef(num)) throw Error("Workspace changed. Refresh before removing.");
+    if (current.pinnedAccountIndex === index) throw Error("Unpin this workspace before removing it.");
+    const { rows } = await require("./Select.cjs").snapshotRows();
+    if ((await route()) !== "Direct" && !rows.some((r) => r.id !== index && !r.disabled && !r.excluded))
+      throw Error("Choose direct mode or include another workspace in Auto first.");
+    await storage.updateRoster((db) => {
+      if (db.accounts[index]?.ref !== num || db.pinnedAccountIndex !== current.pinnedAccountIndex)
+        throw Error("Workspace selection changed. Refresh before removing.");
+      db.accounts.splice(index, 1);
+      if (db.pinnedAccountIndex > index) db.pinnedAccountIndex--;
+    });
+    await require("./Policy.cjs").update((db) => {
+      delete db.accounts[num];
+      const rules = Object.values(db.accounts).sort((a, b) => position(a) - position(b));
+      function position(r) {
+        return Number(r.tags.find((t) => t.startsWith("switcher-slot-"))?.slice(14)) || 999;
+      }
+      const ordered = rows.some((r) => r.rank > 1);
+      rules.forEach((r, i) => {
+        r.tags = r.tags.filter((t) => !t.startsWith("switcher-slot-") && !t.startsWith("switcher-rank-"));
+        const rank = ordered ? Math.min(9, i + 1) : 1;
+        r.tags.push("switcher-slot-" + (i + 1), "switcher-rank-" + rank);
+        if (r.priority) r.priority = rank;
+      });
+      return { dirty: true };
+    });
+    await storage.locked(storage.quotaFile, () => {
+      const cache = storage.read(storage.quotaFile, { byRef: {} });
+      delete cache.byRef[num];
+      storage.write(storage.quotaFile, cache);
+    });
+    message = "Workspace removed from Multi Codex.";
+  } else if (op === "added") {
     await threshold.seed();
-    run("check", "accounts");
+    await refresh();
   } else if (op === "order") {
     await order.configure(num, await limits());
     message = "Workspace order saved.";
@@ -88,7 +89,7 @@ async function main(op, num) {
       if (num !== "ok") message = "Refresh failed. The last readings are shown.";
     } else
       try {
-        run("check", "accounts");
+        if (!(await refresh())) throw Error("Refresh failed.");
       } catch {
         message = "Refresh failed. Showing cached usage until the next check.";
       }
@@ -117,7 +118,7 @@ async function main(op, num) {
     let target = await targetAt();
     if (using && target.excluded) throw Error("Include the workspace in Auto first.");
     if (!fresh(target) || !target.valid) {
-      run("check", "accounts");
+      await refresh();
       target = await targetAt();
     }
     if (!canPin({ ...target, excluded: using && target.excluded }) || (await route()) !== "Connected")
@@ -151,10 +152,7 @@ async function main(op, num) {
       message = "Workspace pinned. Auto is paused.";
     }
   } else if (op === "direct") {
-    conn.validatePaths();
-    if ((await route()) !== "Direct") run("rotation", "unbind-app");
-    if ((await route()) !== "Direct") throw Error("Could not verify Direct mode.");
-    message = "Direct mode restored. Quit and reopen ChatGPT.";
+    message = await conn.direct();
   } else if (op === "repair" || op === "reconnect") {
     const info = await limits();
     if (
@@ -178,7 +176,7 @@ async function main(op, num) {
       r.valid = false;
       r.ready = false;
     }
-  if (!failed && link === "Connected") {
+  if (!failed && link === "Connected" && !["forgetProfile", "import"].includes(op)) {
     if (
       await order.reconcile(
         data,
@@ -234,7 +232,28 @@ async function main(op, num) {
 }
 async function answer(op, num, stream = false) {
   try {
-    const snapshot = await main(op, num);
+    // The renderer's edit stream and router make policy transitions under
+    // the same lock, preventing a delayed automatic choice undoing Use now.
+    const serialized =
+      !observer &&
+      fs.existsSync(rosterFile) &&
+      [
+        "threshold",
+        "order",
+        "use",
+        "useAuto",
+        "resume",
+        "switch",
+        "automatic",
+        "forgetProfile",
+        "checked",
+        "live",
+        "status",
+        "sync",
+      ].includes(op);
+    const snapshot = serialized
+      ? await storage.locked(storage.rulesFile + ".selection", () => main(op, num), 25000)
+      : await main(op, num);
     return enrich(snapshot, op, stream);
   } catch (e) {
     return {
@@ -254,10 +273,6 @@ async function serve() {
       const { op, val } = JSON.parse(line.replace(/^\uFEFF/, ""));
       if (typeof op !== "string" || typeof val !== "string") throw Error();
       result = await answer(op, val, true);
-      if (op === "status" && !observer)
-        require("./Pin.cjs")
-          .load()
-          .catch(() => {});
     } catch {
       result = { error: "Invalid command." };
     }
@@ -287,10 +302,10 @@ async function monitor(op) {
   if (!["status", "refresh", "dashboard"].includes(op))
     throw Error("Exit the classic switcher before taking control.");
   const latest = json(path.join(reports, "observations.json"), {}).samples?.at(-1);
-  const pin = json(path.join(profiles, "openai-codex-accounts.json"), {}).pinnedAccountIndex;
+  const pin = json(path.join(shared, "Profiles", "openai-codex-accounts.json"), {}).pinnedAccountIndex;
   return {
     route: await route(),
-    routed: lastUsed(),
+    routed: latest?.routed ?? -1,
     pin: pin ?? -1,
     threshold: latest?.threshold ?? 5,
     rows: latest?.rows ?? [],
@@ -298,14 +313,18 @@ async function monitor(op) {
   };
 }
 function enrich(result, op, stream) {
-  const names = shared ? json(path.join(shared, "Names.json"), []) : [];
-  const base = { ...result, observer, shared: !!shared, names };
+  const names = shared
+    ? json(path.join(shared, "Names.json"), [])
+    : roster().accounts.map((a) => a.name || "");
+  const { requests = 0, sockets = 0 } = observer ? {} : storage.read(storage.statusFile, {});
+  const base = { ...result, observer, shared: !!shared, names, engine: { requests, sockets } };
   if (op === "live" && !observer) return { ...base, live: true };
-  if (stream && !["status", "refresh", "checked", "added"].includes(op)) return { ...base, partial: true };
+  if (stream && !["status", "refresh", "checked", "added", "import", "forgetProfile"].includes(op))
+    return { ...base, partial: true };
   const history = json(path.join(reports, "observations.json"), { samples: [], events: [] });
   const dash = require("./Night.cjs").dashboard(history, result.rows);
   const events = (history.events || []).slice(-300).map(({ t, kind, msg }) => ({ t, kind, msg }));
-  const initial = !stream || op === "status" || op === "added";
+  const initial = !stream || ["status", "added", "import", "forgetProfile"].includes(op);
   const series = initial ? makeSeries(history.samples || [], result.rows || []) : undefined;
   return {
     ...base,

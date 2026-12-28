@@ -1,32 +1,16 @@
 "use strict";
-const fs = require("node:fs"),
-  path = require("node:path");
-const { profiles } = require("./Paths.cjs");
-const store = path.join(profiles, "openai-codex-accounts.json");
-// Use the same per-credential, per-workspace lookup as the manager's limits command.
-// Never pass the store, cache keys, or tokens to the renderer.
-async function seatRef(a) {
-  const { quotaWorkspaceKey, quotaWorkspaceId } =
-    await import("./node_modules/codex-multi-auth/dist/lib/quota-readiness.js");
-  const workspace = quotaWorkspaceId(a);
-  return (workspace && quotaWorkspaceKey(a, workspace))?.slice(0, 24);
-}
+const { roster, read, quotaFile } = require("./Storage.cjs");
+// Stable random references distinguish multiple sign-ins to the same workspace.
+const seatRef = (a) => a.ref;
 async function limits() {
-  const lib = "./node_modules/codex-multi-auth/dist/lib/";
-  const [{ loadQuotaCache }, { findQuotaCacheEntryForAccount, quotaWorkspaceKey, quotaWorkspaceId }] =
-    await Promise.all([import(lib + "quota-cache.js"), import(lib + "quota-readiness.js")]);
-  const cache = await loadQuotaCache();
-  const db = JSON.parse(fs.readFileSync(store, "utf8"));
-  const accounts = db.accounts.map((a, index) => {
-    const workspace = quotaWorkspaceId(a);
-    const ref = workspace && quotaWorkspaceKey(a, workspace);
-    return {
-      index,
-      enabled: a.enabled !== false,
-      ref: ref?.slice(0, 24),
-      quota: findQuotaCacheEntryForAccount(cache, a, db.accounts),
-    };
-  });
+  const db = roster(),
+    cache = read(quotaFile, { byRef: {} });
+  const accounts = db.accounts.map((a, index) => ({
+    index,
+    ref: a.ref,
+    enabled: a.enabled !== false,
+    quota: cache.byRef[a.ref],
+  }));
   return { selection: { pinnedIndex: db.pinnedAccountIndex ?? null }, accounts };
 }
 function row(a) {
@@ -46,7 +30,12 @@ function row(a) {
     updated: q.updatedAt || 0,
     shortAt: q.primary?.usageObservedAt || q.updatedAt || 0,
     weekAt: q.secondary?.usageObservedAt || q.updatedAt || 0,
+    authRequired: q.status === 401 || q.status === 403,
+    checkingFailed: !!q.failed,
+    cooldown: q.cooldown || 0,
     ready:
+      !q.failed &&
+      !(q.cooldown > Date.now()) &&
       !!a.enabled &&
       q.status === 200 &&
       q.ordinaryUsageAllowed !== false &&

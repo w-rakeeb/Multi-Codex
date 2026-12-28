@@ -13,7 +13,8 @@ using F = System.Windows.Forms;
 
 partial class Relay
 {
-    const string Repo = "https://github.com/w-rakeeb/Workspace-Switcher";
+    const string Repository = "w-rakeeb/Multi-Codex";
+    const string Repo = "https://github.com/" + Repository;
     static string Hook => Path.Combine(Data, "GUI", "alerts.bin");
     static readonly HttpClient client = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
     async Task Updates()
@@ -24,7 +25,7 @@ partial class Relay
             string? notes;
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/w-rakeeb/Workspace-Switcher/releases/latest");
+                using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/" + Repository + "/releases/latest");
                 request.Headers.UserAgent.ParseAdd("Multi-Codex/" + VersionName);
                 using var response = await client.SendAsync(request);
                 response.EnsureSuccessStatusCode();
@@ -75,17 +76,13 @@ partial class Relay
     }
     ProcessStartInfo Setup(bool login, bool observer)
     {
-        var start = new ProcessStartInfo(Node) { WorkingDirectory = Data, UseShellExecute = false, CreateNoWindow = !login, RedirectStandardOutput = !login, RedirectStandardError = !login };
-        if (!login) start.StandardOutputEncoding = Encoding.UTF8;
+        var start = new ProcessStartInfo(Node) { WorkingDirectory = Data, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
         start.Environment["RELAY_DATA"] = Data;
-        start.Environment["RELAY_MANAGER"] = prefs.Manager;
+        start.Environment["RELAY_MANAGER"] = observer ? prefs.Manager : "";
         start.Environment["RELAY_VIEW"] = observer ? "1" : "0";
-        start.Environment["CODEX_MULTI_AUTH_DIR"] = Profiles;
-        start.Environment["CODEX_HOME"] = Path.Combine(Profiles, "Codex");
-        start.Environment["CODEX_MULTI_AUTH_CONFIG_PATH"] = Path.Combine(Profiles, "config.json");
-        start.Environment["CODEX_MULTI_AUTH_RUNTIME_ROTATION_PROXY"] = "0";
-        start.Environment["CODEX_MULTI_AUTH_ENFORCE_CLI_FILE_AUTH_STORE"] = "0";
-        start.ArgumentList.Add(Path.Combine(Home, "App", login ? "Signin.mjs" : "GuiBridge.cjs"));
+        start.Environment.Remove("NODE_OPTIONS");
+        start.Environment.Remove("NODE_PATH");
+        start.ArgumentList.Add(Path.Combine(Home, "App", login ? "Signin.cjs" : "GuiBridge.cjs"));
         return start;
     }
     async Task Run(string action, string value = "")
@@ -100,25 +97,22 @@ partial class Relay
             await CheckClassic();
             if (!ready) return;
             var observer = Watching;
-            if (blocked && (observer || classic))
+            if (blocked && ((observer && action != "import") || classic))
             {
-                Post(new { type = "failure", text = "Exit the classic switcher and enable control in Connection first." });
+                Post(new { type = "failure", text = "Close the previous switcher and import the profiles in Connection first." });
                 return;
             }
             if (observer && action == "checked") action = "refresh";
-            if (!File.Exists(Node)) { Post(new { type = "failure", node = true, text = "Install Node.js 24 LTS in Program Files to run the local workspace engine." }); return; }
-            if (action == "signin")
-            {
-                Directory.CreateDirectory(Profiles);
-                using var login = Process.Start(Setup(true, false))!;
-                await login.WaitForExitAsync();
-                if (login.ExitCode != 0) Toast("Sign-in was cancelled or could not finish.");
-                else Toast("Sign-in completed. Check the new profile in Workspaces.");
-                action = login.ExitCode == 0 ? "added" : "status";
-            }
-            var data = await Request(action, value, observer);
+            if (!File.Exists(Node)) { Post(new { type = "failure", node = true, text = "Extract the complete Multi Codex release to restore the local runtime." }); return; }
+            var data = await Request(action, action == "import" ? prefs.Manager : value, action != "import" && observer);
             if (!ready) return;
             if (data["error"] != null) { Post(new { type = "failure", text = data["error"]!.GetValue<string>() }); return; }
+            if (action == "import")
+            {
+                prefs.Manager = ""; prefs.Control = false; prefs.Names.Clear(); Save(prefs); OptionsChanged();
+                due = Environment.TickCount64;
+            }
+            if (action == "forgetProfile") { prefs.Names.Remove(value); Save(prefs); OptionsChanged(); }
             var route = data["route"]!.GetValue<string>();
             var pin = data["pin"]!.GetValue<int>();
             var index = pin >= 0 ? pin : data["routed"]!.GetValue<int>();

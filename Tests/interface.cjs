@@ -147,7 +147,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "4.4.0",
+  version: "5.0.0",
   discord: false,
   classic: false,
   watch: false,
@@ -205,7 +205,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "4.4.0", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "5.0.0", notes: "Release tested" });
           },
         };
       },
@@ -532,6 +532,32 @@ const meta = {
     await withinFrame();
     for (const k of ["night", "connection", "updates"]) {
       await click("nav:" + k);
+      if (k === "connection") {
+        await p.getByText("Multi Codex router", { exact: true }).waitFor();
+        assert(await p.locator('[data-op="reconnect"]').isDisabled());
+        await click("signin");
+        assert(await action("signin"));
+        await p.evaluate(() => receiveQA({ type: "login", active: true }));
+        await click("cancelLogin");
+        assert(await action("cancelLogin"));
+        await p.evaluate(() => receiveQA({ type: "login", active: false }));
+        await click("direct");
+        await p.getByText("Use direct mode?", { exact: true }).waitFor();
+        await click("dismiss");
+        assert.equal(await action("direct"), undefined);
+        await p.evaluate(() =>
+          receiveQA({
+            ...structuredClone(metafixture),
+            watch: true,
+            shared: true,
+            prefs: { ...metafixture.prefs, Manager: "Example profiles" },
+          }),
+        );
+        await click("import");
+        await click("importNow");
+        assert(await action("import"));
+        await p.evaluate(() => receiveQA(structuredClone(metafixture)));
+      }
       await withinFrame();
     }
     await checkLogo(".productIdentity", 1, "app-icon.png");
@@ -561,6 +587,13 @@ const meta = {
     await click("filter:All");
     await withinFrame();
     await click("nav:home");
+    await click("details:2");
+    await click("reauth:2");
+    assert.equal((await action("signin")).val, data.rows[2].ref);
+    await click("details:2");
+    await click("removeProfile:2");
+    await click("dismiss");
+    assert.equal(await action("forgetProfile"), undefined);
     await click("details:2");
     await click("rename:2");
     await p.fill("#field", " ");
