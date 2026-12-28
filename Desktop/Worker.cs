@@ -27,10 +27,10 @@ partial class Relay
         old.Dispose();
     }
 
-    async Task<JsonNode> Request(string action, string value, bool observer)
+    async Task<JsonNode> Request(string action, string value)
     {
-        var info = Setup(false, observer);
-        var scope = Profiles + "|" + observer + "|" + (observer ? prefs.Manager : "");
+        var info = Setup(false);
+        var scope = Profiles;
         var timeout = action is "live" or "status" ? 12000 : 210000;
         var token = shutdown.Token;
         return await Task.Run(async () =>
@@ -82,16 +82,10 @@ partial class Relay
         var ok = false;
         try
         {
-            await CheckClassic();
             if (!ready || scope != Profiles) return;
-            if (Watching)
-            {
-                await Run("refresh");
-                return;
-            }
             try
             {
-                var info = Setup(false, false);
+                var info = Setup(false);
                 info.ArgumentList.Clear();
                 info.ArgumentList.Add(Path.Combine(Home, "App", "Usage.cjs"));
                 if (File.Exists(Path.Combine(scope, "workspaces.json")))
@@ -116,7 +110,7 @@ partial class Relay
             }
             catch { ok = false; }
             while (ready && busy) await Task.Delay(60);
-            if (ready && scope == Profiles && !Watching)
+            if (ready && scope == Profiles)
                 await Run("checked", ok ? "ok" : "failed");
         }
         finally

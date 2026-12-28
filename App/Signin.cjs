@@ -124,6 +124,7 @@ if (require.main === module) {
     signal: controller.signal,
     publish: (url) => process.stdout.write(url + "\n"),
   })
+    .then((ref) => process.stdout.write(ref + "\n"))
     .catch((e) => {
       process.exitCode = e.message?.startsWith("That sign-in") ? 3 : 1;
     })

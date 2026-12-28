@@ -1,56 +1,38 @@
 "use strict";
-const themes = ["Graphite", "Midnight", "Presence", "Forest", "Tide", "Aubergine", "Paper"];
-const band = (name) =>
-  `<span class="paletteBand" data-theme="${name}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
-let previewPage = "History",
-  previewing = null;
-
-function previewContents() {
-  if (!d?.rows.length)
-    return `<div class="previewEmpty">${appLogo}<strong>Multi Codex</strong><span>Workspace colors</span><div><i class="lineKey"></i>5-hour <i class="lineKey k1"></i>Weekly</div></div>`;
-  if (previewPage === "Workspaces") {
-    const rows = group()
-      .map(
-        (r) =>
-          `<div class="previewRow">${accountLogo}<strong title="${esc(label(r.id))}">${esc(label(r.id))}</strong><span class="primaryInk${r.short >= 0 && r.short <= (r.floor5 ?? d.threshold) ? " previewLow" : ""}">${pct(r.short)}</span><span class="weekInk${r.week >= 0 && r.week <= (r.floor7 ?? d.threshold) ? " previewLow" : ""}">${pct(r.week)}</span></div>`,
-      )
-      .join("");
-    return `<div class="previewList" role="region" tabindex="0" aria-label="Workspace allowance preview"><div class="previewRow legend"><span>Workspace</span><span>5-hour</span><span>Weekly</span></div>${rows}</div>`;
-  }
-  const r = current();
-  return `<div class="previewAccount">${accountLogo}<strong>${esc(label(r.id))}</strong>${grow}<small>Last 6 hours</small></div>
-   <div class="previewValues"><span><i class="lineKey"></i>5-hour <b>${pct(r.short)}</b></span><span><i class="lineKey k1"></i>Weekly <b>${pct(r.week)}</b></span></div>
-   ${historyPlot(r.id, 6)}`;
-}
+const themes = ["Presence", "Paper"];
 function appearance() {
-  const name = previewing || prefs.Theme;
-  const choices = themes
-    .map(
-      (key) =>
-        `<button class="themeOption" data-op="theme:${key}" aria-pressed="${key === prefs.Theme}" aria-label="${key}" title="${key === "Presence" ? "Codex Presence · Neutral dark" : key}">${band(key)}<span>${key}</span>${icon("check")}</button>`,
-    )
+  const currentPreview = (key) => {
+    const r = d?.rows?.length ? featured() : null;
+    return r?.valid && r[key] >= 0 ? pct(r[key]) : "—";
+  };
+  const widthPreview = (key) => {
+    const r = d?.rows?.length ? featured() : null;
+    return r?.valid && r[key] >= 0 ? Math.min(100, r[key]) : 0;
+  };
+  const options = themes
+    .map((key) => {
+      const isOn = prefs.Theme === key;
+      return `<button class="themeOption" data-op="theme:${key}" aria-label="${key}" aria-pressed="${isOn}">
+    <span class="sampleWindow" data-theme="${key}"><span class="sampleTop">${icon("home")}Overview${grow}${icon("settings")}</span><span class="sampleBody" style="--preview-short:${widthPreview("short")}%;--preview-week:${widthPreview("week")}%"><span><strong>5-hour</strong><b>${currentPreview("short")}</b></span><span><strong>Weekly</strong><b>${currentPreview("week")}</b></span></span></span>
+    <span class="themeCaption"><strong>${key}</strong><small>${key === "Paper" ? "Light" : "Dark"}</small>${grow}<i>${isOn ? icon("check") : ""}</i></span></button>`;
+    })
     .join("");
-  const chooser = `<section class="themeEditor" aria-label="Color theme">
- <div class="themeList" role="group" aria-label="Choose a color theme">${choices}</div>
- <div class="previewShell">
- <div class="previewBar"><span id="themeName">${name}</span>${grow}${d?.rows.length ? '<div class="tabs previewSwitch" role="group" aria-label="Preview content">' + ["History", "Workspaces"].map((k) => `<button data-op="sample:${k}" aria-pressed="${k === previewPage}" class="${k === previewPage ? "on" : ""}">${k}</button>`).join("") + "</div>" : ""}</div>
- <div class="themePreview" data-theme="${name}">${previewContents()}</div>
- </div></section>`;
+  const custom = prefs.BackgroundHex || "";
   return (
-    block("Appearance", '<p class="themeHelp">Hover to preview a theme. Click to apply it.</p>' + chooser) +
+    block("Appearance", '<div class="themes">' + options + "</div>") +
     panel(
       setting(
         "Background color",
-        "Use a hex color for the window and title bar. Charts and controls keep the theme palette.",
+        "Customize the window and title bar without changing chart colors.",
         btn(
           "editColor",
-          '<span class="swatch" aria-hidden="true"></span>' + (prefs.BackgroundHex || "Custom hex"),
+          '<span class="swatch"></span><span>' + (custom || "Custom hex") + "</span>" + icon("edit"),
           "",
           "outline colorButton",
           "Change background color",
         ),
       ) +
-        pref("Motion", "Interface animations", "Respects the Windows animation setting.") +
+        pref("Motion", "Interface animations", "Follows the Windows animation setting.") +
         setting(
           "Window size",
           "Restore the default size and center on this display.",
@@ -59,49 +41,16 @@ function appearance() {
     )
   );
 }
-// Preview only the sample surface. Hovering or moving keyboard focus must
-// never write preferences, recolor the outer window or change routing.
-function previewColor(key) {
-  const sample = $(".themePreview");
-  if (!sample || !themes.includes(key)) return;
-  previewing = key === prefs.Theme ? null : key;
-  if (sample.dataset.theme === key) return;
-  sample.dataset.theme = key;
-  $("#themeName").textContent = key;
-  timeline.schedule();
-}
-document.addEventListener("pointerover", (e) => {
-  const item = e.target.closest(".themeOption");
-  if (item && e.pointerType !== "touch") previewColor(item.dataset.op.slice(6));
-});
-document.addEventListener("pointerout", (e) => {
-  if (e.target.closest(".themeOption") && !e.relatedTarget?.closest?.(".themeOption"))
-    previewColor(prefs.Theme);
-});
-document.addEventListener("focusin", (e) => {
-  if (e.target.matches(".themeOption")) previewColor(e.target.dataset.op.slice(6));
-});
-document.addEventListener("focusout", (e) => {
-  if (e.target.matches(".themeOption")) previewColor(prefs.Theme);
-});
 document.addEventListener("keydown", (e) => {
-  if (!e.target.matches(".themeOption") || e.altKey || e.ctrlKey || e.metaKey) return;
-  const list = [...document.querySelectorAll(".themeOption")],
-    i = list.indexOf(e.target);
-  const cols = list[0].offsetTop === list[1].offsetTop ? 2 : 1;
-  let n = {
-    Home: 0,
-    End: list.length - 1,
-    ArrowUp: i - cols,
-    ArrowDown: i + cols,
-    ArrowRight: i + 1,
-    ArrowLeft: i - 1,
-  }[e.key];
-  if (n === undefined) return;
+  if (
+    !e.target.matches(".themeOption") ||
+    !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
+  )
+    return;
   e.preventDefault();
-  list[(n + list.length) % list.length].focus();
+  const list = [...document.querySelectorAll(".themeOption")];
+  list[e.key === "Home" ? 0 : e.key === "End" ? 1 : 1 - list.indexOf(e.target)].focus();
 });
-
 function normalizeHex(raw) {
   const h = (raw || "").trim().replace(/^#/, "").toUpperCase();
   return /^[\dA-F]{6}$/.test(h) ? "#" + h : "";

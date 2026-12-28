@@ -81,6 +81,7 @@ async function startRouter({
     checks: 0,
     sockets: 0,
     active: 0,
+    activeRefs: [],
   };
   function report() {
     status.active = busy;
@@ -89,13 +90,23 @@ async function startRouter({
       publish({ ...status });
     } catch {}
   }
+  const running = new Map();
   function mark({ account, index }) {
     if (status.lastRef && account.ref !== status.lastRef) status.rotations++;
     status.requests++;
     status.lastRef = account.ref;
     status.lastAccountIndex = index;
     status.usedAt = Date.now();
+    const token = Symbol();
+    running.set(token, account.ref);
+    status.activeRefs = [...running.values()];
     report();
+    return () => {
+      if (running.delete(token)) {
+        status.activeRefs = [...running.values()];
+        report();
+      }
+    };
   }
   const isAllowed = (req) => authorized(req, port, bearer);
   const server = http.createServer({ maxHeaderSize: 65536, headersTimeout: 12000, requestTimeout: 120000 });
@@ -172,8 +183,11 @@ async function startRouter({
       if (code >= 200 && code < 300) {
         const q = headerUsage(response.headers);
         if (q) void observe(account, q, onUsage)?.catch(() => {});
-        if (req.method === "POST") mark(session);
-        else {
+        if (req.method === "POST") {
+          const complete = mark(session);
+          if (res.destroyed) complete();
+          else res.once("close", complete);
+        } else {
           status.checks++;
           report();
         }

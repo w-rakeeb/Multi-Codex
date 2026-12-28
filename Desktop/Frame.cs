@@ -20,7 +20,7 @@ partial class Relay
     const int DwmDarkMode = 20, DwmCaptionColor = 35, DwmTextColor = 36;
     const int SystemDefault = -1;
     readonly DispatcherTimer rememberFrame = new() { Interval = TimeSpan.FromMilliseconds(380) };
-    static string FrameFile => Path.Combine(Data, "GUI", "window.json");
+    string FrameFile => Path.Combine(Data, "GUI", prefs.Mini ? "mini-window.json" : "window.json");
     sealed record Placement(string Display, double Width, double Height, double X, double Y, bool Maximized);
     Placement? saved;
     bool restoreMaximized, placing, placed, displayChanged;
@@ -37,20 +37,15 @@ partial class Relay
     // Match each WebView canvas before it paints its first frame.
     static readonly System.Collections.Generic.Dictionary<string, int> CanvasColors = new()
     {
-        ["Graphite"] = 0x1F1E1C,
-        ["Midnight"] = 0x111215,
-        ["Forest"] = 0x121916,
         ["Paper"] = 0xF8F7F4,
         ["Presence"] = 0x0F1012,
-        ["Aubergine"] = 0x1C151E,
-        ["Tide"] = 0x0B1B22
     };
 
     static bool ValidCanvas(string? hex) => hex == "" || (hex != null &&
         System.Text.RegularExpressions.Regex.IsMatch(hex, @"\A#[0-9a-fA-F]{6}\z"));
     void SetFrameTheme()
     {
-        if (prefs.Theme == null || !CanvasColors.TryGetValue(prefs.Theme, out var rgb)) { prefs.Theme = "Graphite"; rgb = CanvasColors[prefs.Theme]; }
+        if (prefs.Theme == null || !CanvasColors.TryGetValue(prefs.Theme, out var rgb)) { prefs.Theme = "Presence"; rgb = CanvasColors[prefs.Theme]; }
         if (!ValidCanvas(prefs.BackgroundHex)) prefs.BackgroundHex = "";
         if (prefs.BackgroundHex.Length == 7) rgb = Convert.ToInt32(prefs.BackgroundHex.Substring(1), 16);
         var color = System.Drawing.Color.FromArgb(rgb >> 16, rgb >> 8 & 255, rgb & 255);
@@ -69,12 +64,30 @@ partial class Relay
         DwmSetWindowAttribute(frameHandle, DwmCaptionColor, ref caption, sizeof(int));
         DwmSetWindowAttribute(frameHandle, DwmTextColor, ref text, sizeof(int));
     }
+    int DefaultWidth => prefs.Mini ? 410 : StandardWidth;
+    int DefaultHeight => prefs.Mini ? 510 : StandardHeight;
+    int WidthFloor => prefs.Mini ? 318 : CompactWidth;
+    int HeightFloor => prefs.Mini ? 224 : CompactHeight;
+    void ChangeMode(bool mini)
+    {
+        if (prefs.Mini == mini) return;
+        SaveFrame();
+        prefs.Mini = mini;
+        saved = null;
+        try { if (File.Exists(FrameFile)) saved = JsonSerializer.Deserialize<Placement>(File.ReadAllText(FrameFile)); }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+        MinWidth = WidthFloor;
+        MinHeight = HeightFloor;
+        PlaceFrame(false);
+        Save(prefs);
+        OptionsChanged();
+    }
     void ConfigureFrame()
     {
-        Width = StandardWidth;
-        Height = StandardHeight;
-        MinWidth = CompactWidth;
-        MinHeight = CompactHeight;
+        Width = DefaultWidth;
+        Height = DefaultHeight;
+        MinWidth = WidthFloor;
+        MinHeight = HeightFloor;
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
         ResizeMode = ResizeMode.CanResize;
@@ -173,7 +186,7 @@ partial class Relay
             double Ratio(int offset, int space) => space <= 0 ? .5 : Math.Clamp((double)offset / space, 0, 1);
             saved = new Placement(screen.DeviceName, w / Scale(), h / Scale(), Ratio(b.Left - area.Left, area.Width - w), Ratio(b.Top - area.Top, area.Height - h), false);
         }
-        else saved = (saved ?? new Placement(screen.DeviceName, StandardWidth, StandardHeight, .5, .5, true)) with { Display = screen.DeviceName, Maximized = restoreMaximized };
+        else saved = (saved ?? new Placement(screen.DeviceName, DefaultWidth, DefaultHeight, .5, .5, true)) with { Display = screen.DeviceName, Maximized = restoreMaximized };
         try
         {
             var json = JsonSerializer.Serialize(saved);
@@ -198,8 +211,8 @@ partial class Relay
             {
                 var scale = Scale();
                 int Fit(double dip, int min, int available) => (int)Math.Clamp(Math.Round(Math.Clamp(dip, min, 16384) * scale), Math.Min(min * scale, available), available);
-                int w = Fit(layout?.Width ?? StandardWidth, CompactWidth, area.Width),
-                    h = Fit(layout?.Height ?? StandardHeight, CompactHeight, area.Height);
+                int w = Fit(layout?.Width ?? DefaultWidth, WidthFloor, area.Width),
+                    h = Fit(layout?.Height ?? DefaultHeight, HeightFloor, area.Height);
                 int x = area.Left + (int)Math.Round((area.Width - w) * Math.Clamp(layout?.X ?? .5, 0, 1));
                 int y = area.Top + (int)Math.Round((area.Height - h) * Math.Clamp(layout?.Y ?? .5, 0, 1));
                 SetWindowPos(frameHandle, IntPtr.Zero, x, y, w, h, flags);

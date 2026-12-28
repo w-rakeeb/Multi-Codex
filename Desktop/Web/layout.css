@@ -760,7 +760,7 @@
     max-width: calc(100vw - 16px);
   }
 }
-@media (max-width: 740px) and (min-height: 790px) {
+@media (max-width: 740px) and (min-height: 935px) {
   .hero {
     padding: 18px 0 14px;
   }
@@ -1456,7 +1456,7 @@
     grid-row: 1;
   }
 }
-@media (max-width: 740px) and (min-height: 790px) and (max-height: 889px) {
+@media (max-width: 740px) and (min-height: 935px) and (max-height: 1020px) {
   :root {
     --row: clamp(87px, calc(16vh - 39px), 98px);
   }

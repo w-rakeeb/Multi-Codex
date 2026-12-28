@@ -7,12 +7,11 @@ const { once } = require("node:events");
 const { spawn, spawnSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
-const { root, profiles, observer } = require("./Paths.cjs");
-const { read, write, locked, bindingFile, roster } = require("./Storage.cjs");
+const { root } = require("./Paths.cjs");
+const { read, write, locked, bindingFile, statusFile, roster } = require("./Storage.cjs");
 const b = require("./Binding.cjs");
 const { proof } = require("./Router.cjs");
 const { desktopBearer, matches } = require("./Transport.cjs");
-const migration = path.join(profiles, "imported.json");
 
 async function health(state, stop = false) {
   if (!b.validBinding(state)) return false;
@@ -56,7 +55,7 @@ async function health(state, stop = false) {
 }
 async function route() {
   const text = b.readConfig();
-  if (text.includes(b.oldStart)) return "Legacy";
+
   if (!text.includes(b.stamp)) return "Direct";
   const state = read(bindingFile, null);
   return b.bound(text, state) && (await health(state)) ? "Connected" : "Offline";
@@ -83,7 +82,7 @@ async function launch(state) {
   if (!b.validBinding(state)) throw Error("Unexpected router settings.");
   await free(state.port);
   const child = spawn(process.execPath, [path.join(__dirname, "Router.cjs")], {
-    env: { ...process.env, RELAY_DATA: root, RELAY_MANAGER: "", RELAY_VIEW: "0" },
+    env: { ...process.env, RELAY_DATA: root },
     cwd: root,
     detached: true,
     stdio: "ignore",
@@ -101,7 +100,7 @@ async function launch(state) {
 async function connect(repair = false, hooks = {}) {
   const register = hooks.startup || startup;
   const boot = hooks.launch || launch;
-  if (observer) throw Error("Import the workspaces before connecting.");
+
   return locked(
     bindingFile,
     async () => {
@@ -112,8 +111,8 @@ async function connect(repair = false, hooks = {}) {
         prior = read(bindingFile, null);
       const state = prior || b.create(await free());
       if (!b.validBinding(state)) throw Error("Check the router installation path.");
-      const source = read(migration, {}).folder;
-      const { next, launcher } = b.plan(orig, state, source);
+
+      const { next } = b.plan(orig, state);
       const running = await health(state),
         registered = register("check");
       if (running && registered && !state.retired && orig === next)
@@ -132,7 +131,7 @@ async function connect(repair = false, hooks = {}) {
           added = true;
         }
         if (!register("check")) throw Error("Router startup verification failed.");
-        b.commit(orig, next, launcher);
+        b.commit(orig, next);
       } catch (e) {
         if (prior?.retired) write(bindingFile, prior);
         if (added) register("unregister");
@@ -140,7 +139,7 @@ async function connect(repair = false, hooks = {}) {
         if (!prior && !b.bound(b.readConfig(), state)) fs.rmSync(bindingFile, { force: true });
         throw e;
       }
-      if (source) write(migration, { completed: true });
+
       if (orig === next) return "Router restored on the existing port.";
       return "Multi Codex is connected. Quit and reopen Codex to use the new router.";
     },
@@ -153,8 +152,7 @@ async function direct(hooks = {}) {
     const orig = b.readConfig(),
       state = read(bindingFile, null);
     if (!b.bound(orig, state)) {
-      if (orig.includes(b.stamp) || orig.includes(b.oldStart))
-        throw Error("Another configuration owns this connection.");
+      if (orig.includes(b.stamp)) throw Error("Another configuration owns this connection.");
       return "Already in direct mode.";
     }
     const next = b.detach(orig, state);
@@ -171,8 +169,32 @@ async function direct(hooks = {}) {
     return "Direct mode restored. Reopen Codex to finish disconnecting.";
   });
 }
+// The local protocol can report which workspace is generating. Let older
+// processes finish their existing connections before replacing them in place.
+async function upgradeWhenIdle(register = startup) {
+  const candidate = () => {
+    const state = read(statusFile, {});
+    return (
+      state.state === "running" &&
+      state.active === 0 &&
+      state.sockets === 0 &&
+      !Array.isArray(state.activeRefs)
+    );
+  };
+  if (!candidate()) return false;
+  return locked(bindingFile, async () => {
+    const state = read(bindingFile, null);
+    if (!candidate() || state?.retired || !b.bound(b.readConfig(), state) || !register("check")) return false;
+    if (!(await health(state)) || !(await health(state, true))) return false;
+    for (let i = 0; i < 40; i++) {
+      if (read(statusFile, {}).state === "stopped") break;
+      await delay(50);
+    }
+    await launch(state);
+    return true;
+  });
+}
 async function restartStopped() {
-  if (observer) return false;
   return locked(bindingFile, async () => {
     const state = read(bindingFile, null);
     if (state?.retired || !b.bound(b.readConfig(), state) || (await health(state)) || !startup("check"))
@@ -181,7 +203,7 @@ async function restartStopped() {
     return true;
   });
 }
-module.exports = { connect, route, health, direct, restartStopped, launch, migration };
+module.exports = { connect, route, health, direct, restartStopped, upgradeWhenIdle, launch };
 if (require.main === module)
   restartStopped().catch(() => {
     process.exitCode = 1;

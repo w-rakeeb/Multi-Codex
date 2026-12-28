@@ -13,24 +13,6 @@
 }
 
 :root,
-[data-theme="Graphite"] {
-  color-scheme: dark;
-  --bg: #1f1e1c;
-  --surface: #282724;
-  --raise: #302f2c;
-  --ink: #f4f1eb;
-  --muted: #bfbbb3;
-  --subtle: #b2ada5;
-  --line: #3b3935;
-  --grid: #413f3b;
-  --border: #4a4843;
-  --bar: #45433f;
-  --short: #efc28d;
-  --week: #a2c7b9;
-  --good: #a6cfaa;
-  --low: #ffac92;
-  --tint: #342e26;
-}
 [data-theme="Presence"] {
   color-scheme: dark;
   --bg: #0f1012;
@@ -51,43 +33,6 @@
   --action: #5865f2;
   --on-action: #ffffff;
 }
-[data-theme="Aubergine"] {
-  color-scheme: dark;
-  --bg: #1c151e;
-  --surface: #271e2a;
-  --raise: #362937;
-  --ink: #f6edf3;
-  --muted: #c9b7c4;
-  --subtle: #b6a4b5;
-  --line: #3a2e3c;
-  --grid: #49364a;
-  --border: #544255;
-  --bar: #48384c;
-  --short: #faaabe;
-  --week: #e6c589;
-  --good: #a6d6bc;
-  --low: #ff9b87;
-  --tint: #39242e;
-}
-[data-theme="Tide"] {
-  color-scheme: dark;
-  --bg: #0b1b22;
-  --surface: #10272f;
-  --raise: #18343c;
-  --ink: #ecf6f4;
-  --muted: #aac3c9;
-  --subtle: #93b3bb;
-  --line: #21383f;
-  --grid: #27474f;
-  --border: #365761;
-  --bar: #26424a;
-  --short: #6bd6cd;
-  --week: #ffb891;
-  --good: #9fdcb8;
-  --low: #ffa6a2;
-  --tint: #15363b;
-}
-/* Nested previews resolve their own action colors, even inside Presence. */
 [data-theme]:not([data-theme="Presence"]) {
   --action: var(--short);
   --on-action: var(--bg);
@@ -99,42 +44,6 @@
   --shade: color-mix(in srgb, var(--bg) 70%, transparent);
 }
 
-[data-theme="Midnight"] {
-  color-scheme: dark;
-  --bg: #111215;
-  --surface: #191a1e;
-  --raise: #222429;
-  --ink: #f2f3f5;
-  --muted: #b6bac5;
-  --subtle: #a6abb8;
-  --line: #2b2d33;
-  --grid: #33353d;
-  --border: #40434c;
-  --bar: #393d47;
-  --short: #a4c5ff;
-  --week: #c0b8d9;
-  --good: #94dab8;
-  --low: #f4a48d;
-  --tint: #202736;
-}
-[data-theme="Forest"] {
-  color-scheme: dark;
-  --bg: #121916;
-  --surface: #1d2521;
-  --raise: #29352f;
-  --ink: #edf4ef;
-  --muted: #b4c6b9;
-  --subtle: #a3b6aa;
-  --line: #2b3530;
-  --grid: #354039;
-  --border: #3c4c45;
-  --bar: #34423b;
-  --short: #9ad3b8;
-  --week: #ddc697;
-  --good: #a3dfba;
-  --low: #ffb292;
-  --tint: #24382d;
-}
 [data-theme="Paper"] {
   color-scheme: light;
   --bg: #f8f7f4;

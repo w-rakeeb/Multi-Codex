@@ -11,13 +11,10 @@ Object.assign(process.env, {
   HOME: root,
   APPDATA: root,
   RELAY_DATA: root,
-  RELAY_MANAGER: "",
 });
 const s = require("../App/Storage.cjs"),
   b = require("../App/Binding.cjs"),
   conn = require("../App/Connection.cjs");
-const old = path.join(root, "manager"),
-  stateFile = path.join(old, "Profiles/app-bind/runtime-rotation-app-bind.json");
 const config = '\uFEFFmodel = "test"\r\n# keep comments\r\n[project]\r\ntrusted = true\r\n';
 let registered = false;
 function startup(mode) {
@@ -36,7 +33,7 @@ test("unknown bindings and foreign startup commands cannot be overwritten", () =
     'model_provider = "custom"\n',
     'openai_base_url = "https://example.invalid"',
     "# Multi Codex route v1\n",
-    "# codex-multi-auth native provider begin\n",
+    'experimental_realtime_ws_base_url = "http://127.0.0.1:4545"',
   ])
     assert.throws(() => b.plan(input, state));
   assert.throws(() => b.plan(config, { ...state, program: path.join(root, "other.exe") }));
@@ -87,6 +84,16 @@ test("detached router survives its caller, repairs in place and restores the exa
   assert.notEqual(first, process.pid);
   await conn.connect(true, { startup });
   assert.equal(s.read(s.statusFile).pid, first);
+  assert.equal(await conn.upgradeWhenIdle(startup), false);
+  const snapshot = s.read(s.statusFile);
+  delete snapshot.activeRefs;
+  s.write(s.statusFile, { ...snapshot, sockets: 1 });
+  assert.equal(await conn.upgradeWhenIdle(startup), false);
+  s.write(s.statusFile, snapshot);
+  assert.equal(await conn.upgradeWhenIdle(startup), true);
+  assert.equal(await conn.route(), "Connected");
+  assert.notEqual(s.read(s.statusFile).pid, first);
+  assert.deepEqual(s.read(s.statusFile).activeRefs, []);
   assert.equal(await conn.health(state, true), true);
   assert.equal(await conn.route(), "Offline");
   await conn.connect(true, { startup });
@@ -99,48 +106,12 @@ test("detached router survives its caller, repairs in place and restores the exa
   assert.equal(b.readConfig(), config);
   assert(!(await conn.health(state)));
 });
-test("migration accepts only the known native block and archives the old launcher without running it", () => {
-  const port = 56001,
-    url = b.base(port),
-    startup = "@echo off\nREM " + stateFile + " local-fixture script-fixture";
-  s.write(stateFile, {
-    host: "127.0.0.1",
-    nativeOpenai: true,
-    port,
-    baseUrl: url,
-    startupPath: b.oldLauncher,
-    configPath: b.config,
-    statePath: stateFile,
-    identityToken: "local-fixture",
-    routerScriptPath: "script-fixture",
-  });
-  const original =
-    [
-      "# codex-multi-auth native provider begin",
-      'model_provider = "openai"',
-      'openai_base_url = "' + url + '"',
-      'experimental_realtime_ws_base_url = "' + url + '" # codex-multi-auth realtime sideband',
-      "# codex-multi-auth native provider end",
-      "",
-    ].join("\n") + "# user text\n";
-  const state = b.create(56002);
-  s.atomic(b.config, original);
-  s.atomic(b.oldLauncher, "unrelated");
-  assert.throws(() => b.plan(original, state, old));
-  s.atomic(b.oldLauncher, startup);
-  const { next, launcher } = b.plan(original, state, old);
-  assert.equal(launcher, startup);
-  s.atomic(b.config, original + "# change");
-  assert.throws(() => b.commit(original, next, launcher));
-  assert.equal(b.readConfig(), original + "# change");
-  assert(fs.existsSync(b.oldLauncher));
-  s.atomic(b.config, original);
-  b.commit(original, next, launcher);
-  assert(!fs.existsSync(b.oldLauncher));
-  assert.equal(b.detach(b.readConfig(), state), "# user text\n");
-  const backups = fs
-    .readdirSync(b.restoreDir, { recursive: true })
-    .filter((f) => f.endsWith("router-startup.backup"));
-  assert(backups.length);
-  assert.equal(fs.readFileSync(path.join(b.restoreDir, backups.at(-1)), "utf8"), startup);
+
+test("foreign provider settings are preserved even if a local profile is available", () => {
+  const state = b.create(49876);
+  for (const key of ["model_provider", "openai_base_url", "experimental_realtime_ws_base_url"]) {
+    const custom = "# third party provider\n" + key + ' = "custom"\n';
+    assert.throws(() => b.plan(custom, state));
+    assert.throws(() => b.detach(custom, state));
+  }
 });

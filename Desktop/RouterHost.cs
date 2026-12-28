@@ -40,8 +40,8 @@ partial class Relay
                 { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Data };
                 start.ArgumentList.Add(Path.Combine(Home, "App", "Connection.cjs"));
                 start.Environment["RELAY_DATA"] = Data;
-                start.Environment["RELAY_MANAGER"] = "";
-                start.Environment["RELAY_VIEW"] = "0";
+
+
                 start.Environment.Remove("NODE_OPTIONS");
                 start.Environment.Remove("NODE_PATH");
                 using var proc = Process.Start(start)!;

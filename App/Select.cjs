@@ -20,7 +20,7 @@ function choose(rows, { pin = null, last = -1, skip = new Set(), now = Date.now(
   const pool = rows.filter((r) => !skip.has(r.ref) && eligible(r, now, pin === r.id));
   if (pin != null && pin >= 0) return pool.find((r) => r.id === pin);
   // Ties in balanced mode stay on the last confirmed account. With explicit
-  // ordering, positions beyond the legacy nine priority tiers remain distinct.
+  // ordering, positions beyond the first nine priority tiers remain distinct.
   const ordered = rows.some((r) => r.rank > 1);
   return pool.sort(
     (a, b) =>

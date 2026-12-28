@@ -1,7 +1,4 @@
 "use strict";
-function companion() {
-  return `<div class="note">${icon("eye")}<span>Viewing saved readings. Import profiles to manage them in Multi Codex.</span>${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`;
-}
 const lines = (s) => `<div class="copy">${esc(s)}</div>`;
 const symbols = {
   status: "radio",
@@ -171,7 +168,6 @@ function reports() {
 }
 function nightPage() {
   return (
-    (meta.watch ? companion() : "") +
     "<h2>Overnight</h2>" +
     panel(
       pref(
@@ -181,14 +177,8 @@ function nightPage() {
       ) +
         setting(
           "Router recovery",
-          meta.watch
-            ? "Import these sign-ins and reconnect to enable router recovery."
-            : "After two offline checks, restart the router on its original port only if it has stopped.",
-          chip(
-            meta.watch ? "Monitoring" : night && prefs.RefreshSeconds ? "Armed" : "Standby",
-            "shield-check",
-            "muted",
-          ),
+          "After two offline checks, restart the router on the same port if it has stopped.",
+          chip(night && prefs.RefreshSeconds ? "Armed" : "Standby", "shield-check", "muted"),
         ) +
         setting(
           "Refresh interval",
@@ -217,90 +207,138 @@ function nightPage() {
     "<p>Keep Codex running for local scheduled tasks. Review interrupted work before restarting it. Multi Codex does not replay tasks.</p>"
   );
 }
-function connection() {
-  const ready = d.route === "Connected";
-  const requests = d.engine?.requests || 0;
-  const state = d.route === "Legacy" ? "Previous router" : d.route;
-  const info = ready
-    ? requests || d.engine?.sockets
-      ? requests.toLocaleString() +
-        (requests === 1 ? " request" : " requests") +
-        " since startup · " +
-        (d.engine?.sockets || 0) +
-        (d.engine?.sockets === 1 ? " open connection" : " open connections")
-      : "Listening on this PC. Reopen Codex if it was running when you connected."
-    : d.route === "Legacy"
-      ? "Reconnect to move routing here. Current requests stay with the previous router."
-      : "Connect to route new requests through your saved workspaces.";
-  if (meta.shared)
-    return (
-      block(
-        "Import",
-        panel(
-          setting(
-            "Previous profiles",
-            esc(prefs.Manager),
-            btn("detach", "Disconnect folder", "", "outline"),
-          ) +
-            setting(
-              "Copy into Multi Codex",
-              meta.classic
-                ? "Close the previous switcher first."
-                : "Import authorized sign-ins into protected storage on this PC.",
-              btn("import", "Import profiles", "log-in", "primary", "", meta.classic),
-            ),
-        ),
-      ) +
-      "<p>Your previous profiles will stay in place. Once imported, review your switching order and choose Reconnect.</p>"
+let connectionCheck = "",
+  signResult = null;
+const numberFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+function combined(compact = false) {
+  const rows = d.rows;
+  if (!rows.length) return "";
+  let stale =
+    d.failed ||
+    rows.some(
+      (r) =>
+        r.checkingFailed ||
+        !r.updated ||
+        Date.now() - r.updated > Math.max(120000, (prefs.RefreshSeconds || 0) * 2000),
     );
+  const segment = (field, title) => {
+    const valid = rows.filter(
+      (r) => r.valid && Number.isFinite(r[field]) && r[field] >= 0 && r[field] <= 100,
+    );
+    const total = 100 * valid.length;
+    const left = valid.reduce((acc, r) => acc + r[field], 0);
+    const part = valid.length === rows.length ? "" : " · " + valid.length + "/" + rows.length + " reporting";
+    return `<div class="total ${field}" title="Each reporting account contributes 100 percentage points, regardless of plan.">
+      <div><strong>${title}</strong><span>${total ? numberFmt.format(left) + "% left" : "—"}</span></div>
+      <div class="totalTrack">${rows.map((r) => `<i class="${valid.includes(r) ? "" : "unknown"}" title="${esc(label(r.id))} · ${valid.includes(r) ? pct(r[field]) : "Unknown"}"><b style="width:${valid.includes(r) ? r[field] : 0}%"></b></i>`).join("")}</div>
+      <small>${total ? numberFmt.format(total - left) + "% used of " + numberFmt.format(total) + "%" : "No reading"}${part}</small></div>`;
+  };
+  return `<section class="combined${compact ? " condensed" : ""}" aria-label="Combined usage"><div class="totalLabel"><strong>All accounts</strong><small>${rows.length} ${rows.length === 1 ? "account" : "accounts"}${stale ? " · Cached" : ""}</small></div>${segment("short", "5-hour")}${segment("week", "Weekly")}</section>`;
+}
+function miniScreen() {
+  if (!d.rows.length) return empty();
+  const active = connected() ? featured()?.id : -1;
+  const meter = (r, field) => {
+    const t = r[field + "Reset"],
+      stamp = resetStamp(t),
+      value = r[field];
+    return `<div class="miniMeter ${field}"><div><small>${field === "short" ? "5-hour" : "Weekly"}</small><b>${r.valid ? pct(value) : "—"}</b></div><div class="totalTrack"><i><b style="width:${r.valid && value > 0 ? Math.min(value, 100) : 0}%"></b></i></div><small title="${esc(exactReset(stamp))}">${stamp ? '<span data-time="' + t + '"><span class="timeLeft">' + timeRemaining(t) + "</span></span> · " + esc(stamp.day ? stamp.day + " " : "") + esc(stamp.time) : "Reset unknown"}</small></div>`;
+  };
+  return `<div class="miniBody">${combined(true)}${group()
+    .map(
+      (r) =>
+        `<button class="miniItem ${inUse(r) || active === r.id ? "used" : ""}" data-op="details:${r.id}"><div class="miniName">${accountLogo}<strong>${esc(label(r.id))}</strong>${grow}<small>${inUse(r) ? "In use" : r.id === active ? (auto() ? (d.routed === r.id ? currentLabel(r) : "Next request") : "Pinned") : r.preferred ? "Next" : r.excluded ? "Excluded" : ready(r) ? "Switch at " + (r.floor5 ?? d.threshold) + "%" : "Unavailable"}</small></div><div class="miniPair">${meter(r, "short")}${meter(r, "week")}</div></button>`,
+    )
+    .join("")}</div>`;
+}
+function about() {
+  const link = (op, name, ico) => btn(op, name + icon("arrow-up-right"), ico, "aboutLink");
+  const detail = (title, text) => `<div><dt>${title}</dt><dd>${esc(text)}</dd></div>`;
+  return `<article class="about"><div class="brandLine">${appLogo}<div><h2>Multi Codex</h2><p>Version ${esc(meta.version)} · Windows x64</p></div>${grow}${btn("nav:updates", "Updates", "download", "outline")}</div>
+    <p>Track Codex usage, choose the next workspace and keep automatic switching in one place.</p>
+    <dl>${detail("Created by", "Ra Kib · @w-rakeeb")}${detail("Repository", "w-rakeeb/Multi-Codex")}${detail("Build", meta.build?.slice(0, 10) || meta.version)}${detail("Desktop runtime", ".NET " + (meta.runtime || "8"))}${detail("WebView2", meta.webview || "System runtime")}${detail("Distribution", "Portable · Unsigned")}</dl>
+    <div class="linkGrid">${link("repo", "GitHub", "github")}${link("creator", "Creator", "team")}${link("release", "Releases", "download")}${link("issues", "Report issue", "circle-alert")}${link("docs", "User guide", "file-text")}${link("safety", "Privacy & safety", "shield-check")}</div>
+    <div class="credit">Independent Windows app. Unaffiliated with OpenAI. ${btn("notices", "Third-party notices", "", "link")}</div></article>`;
+}
+function connection() {
+  const ready = d.route === "Connected",
+    e = d.engine || {};
+  const stat = (label, n) =>
+    `<div><dt>${label}</dt><dd>${ready && Number.isFinite(n) ? n.toLocaleString() : "—"}</dd></div>`;
+  const added = signResult?.savedRef && d.rows.find((r) => r.ref === signResult.savedRef);
+  const receipt = signResult
+    ? `<div class="receipt" role="status">${icon(signResult.success ? "circle-check" : "circle-alert")}<div><strong>${esc(signResult.title)}</strong><p>${signResult.success ? (added ? esc(label(added.id)) + " · " + (added.valid ? "Usage loaded" : added.authRequired ? "Sign in again to read usage" : added.checkingFailed ? "Usage unavailable" : "Checking usage…") : "Saved on this PC. Updating the list…") : esc(signResult.message)}</p></div>${grow}${added ? btn("details:" + added.id, "View", "", "outline") : ""}${ib("dismissLogin", "x", "Dismiss result")}</div>`
+    : "";
   return (
     block(
-      "Workspaces",
-      panel(
-        setting(
-          "Saved sign-ins",
-          "Protected for this Windows user. Select a workspace to renew or remove it.",
-          btn("signin", "Add workspace", "plus", "outline"),
-        ) +
-          (!d.rows.length
-            ? setting(
-                "Previous installation",
-                "Choose the folder that contains Profiles and Reports.",
-                btn("link", "Import profiles", "folder-open", "outline"),
-              )
-            : ""),
-      ),
+      "Connection",
+      `<div class="routePanel"><div class="routeHeading"><strong>Multi Codex router</strong>${grow}${chip(esc(d.route), "radio", ready ? "good" : "low")}</div>
+    <p>${ready ? "Local only" + (e.port ? " · 127.0.0.1:" + Number(e.port) : "") + (e.started ? " · Started " + esc(new Date(e.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : "") : "Connect a workspace and reopen Codex to start routing."}</p>
+    ${e.pendingUpdate ? "<p>Current routing works. Fully quit Codex after your work finishes to activate per-request indicators. The router updates when all connections close.</p>" : ""}
+    <dl>${stat("Requests", e.requests)}${stat("Open sockets", e.sockets)}${stat("In progress", e.active)}${stat("Switches", e.rotations)}</dl>
+    <div class="probeActions">${btn("checkConnection", "Test connection", "radio", "outline")}${btn("copyHealth", "Copy diagnostics", "copy", "outline", "Copy status and counters only")}</div>
+    <p class="probeResult" role="status">${esc(connectionCheck || (ready && !e.requests ? "Reopen Codex to start sending requests through this router." : ""))}</p></div>` +
+        receipt +
+        panel(
+          setting(
+            "Check usage",
+            "Fetch current limits and reset times for all accounts.",
+            btn("refresh", "Refresh now", "refresh-cw", "outline", "Refresh all workspaces (F5)").replace(
+              "<button",
+              '<button id="refresh"',
+            ),
+          ) +
+            setting(
+              "Workspaces",
+              d.rows.length + " saved · " + d.rows.filter((r) => r.valid).length + " with readings",
+              btn("signin", "Add workspace", "plus", "outline"),
+            ) +
+            setting(
+              "Desktop routing",
+              ready ? "New requests use Multi Codex." : "Connect after signing in to Codex.",
+              ready
+                ? btn("direct", "Direct mode", "power", "outline")
+                : btn("reconnect", "Connect", "connect", "primary", "", !d.rows.length),
+            ) +
+            setting(
+              "Router at Windows sign-in",
+              meta.routerStartup
+                ? "Enabled · Runs independently of the window."
+                : "Disabled · Connect or repair to enable.",
+              btn(
+                "repair",
+                "Repair",
+                "rotate-ccw",
+                "outline",
+                "Restore the listener and startup entry",
+                !d.rows.length || d.route === "Direct",
+              ),
+            ) +
+            setting(
+              "Configuration backups",
+              "Saved locally before connection changes. Keep these files private.",
+              btn("recovery", "Open folder", "folder-open", "outline"),
+            ),
+        ),
     ) +
     block(
-      "Multi Codex router",
+      "Diagnostics",
       panel(
-        setting("Desktop connection", info, chip(esc(state), "radio", ready ? "good" : "low")) +
+        pref(
+          "Diagnostics",
+          "Save local logs",
+          "Keep seven days of status changes and counters. No prompts, usernames or tokens.",
+        ) +
           setting(
-            "Reconnect",
-            "Start the local router at Windows sign-in, even when this window is closed.",
-            btn("reconnect", "Reconnect", "unplug", "outline", "", ready || !d.rows.length),
-          ) +
-          setting(
-            "Repair connection",
-            "Check the local listener and restore its startup entry.",
-            btn("repair", "Repair", "rotate-ccw", "outline", "", !d.rows.length || d.route === "Legacy"),
-          ) +
-          setting(
-            "Direct mode",
-            "Remove the desktop binding and router startup entry.",
-            btn(
-              "direct",
-              "Use direct mode",
-              "power",
-              "outline",
-              "",
-              d.route === "Direct" || d.route === "Legacy",
-            ),
+            "Log files",
+            "Review the files before sharing.",
+            btn("logs", "Open logs", "file-text", "outline"),
           ),
       ),
     )
   );
 }
+
 function settings() {
   return (
     block(
@@ -311,7 +349,7 @@ function settings() {
           "Theme, motion and window size.",
           btn(
             "nav:appearance",
-            band(prefs.Theme) + esc(prefs.Theme) + icon("right"),
+            esc(prefs.Theme) + icon("right"),
             "",
             "outline pickTheme",
             "Customize appearance",
@@ -322,22 +360,20 @@ function settings() {
     block(
       "Refresh and notifications",
       panel(
-        (meta.watch
-          ? ""
-          : pref("Live", "Live updates", "Show local router and usage changes between full checks.")) +
+        pref(
+          "Live",
+          "Live updates",
+          "Check local activity every second. Usage changes when Codex sends a reading.",
+        ) +
           setting(
             "Refresh interval",
-            meta.watch
-              ? "How often to read the previous installation’s saved readings."
-              : "Check all saved workspaces for updated limits and resets.",
+            "How often to check online for updated limits across all workspaces.",
             `<select id="interval" aria-label="Refresh interval">${[15, 30, 60, 120, 300, 600, 0].map((n) => `<option value="${n}" ${n === prefs.RefreshSeconds ? "selected" : ""}>${!n ? "Manual checks" : n < 60 ? n + " seconds" : n === 60 ? "1 minute" : n / 60 + " minutes"}</option>`).join("")}</select>`,
           ) +
           pref("Alerts", "Desktop notifications", "Alert at 10% remaining or if the router goes offline.") +
           setting(
             "Discord notifications",
-            meta.watch
-              ? "Requires control of the router to send events."
-              : "Send usage events to a private webhook. Alerts omit workspace names and prompts.",
+            "Send usage events to a private webhook. Alerts omit workspace names and prompts.",
             btn("discord", meta.discord ? "Manage" : "Set up", "bell", "outline"),
           ),
       ),
@@ -348,15 +384,32 @@ function settings() {
         pref(
           "Background",
           "Keep running after closing the window",
-          "Right-click the tray icon and choose Exit Multi Codex to quit.",
+          "Open your desktop shortcut to bring the window back.",
         ) +
-          pref("Tray", "Minimize to the system tray") +
+          pref("ShowTaskbar", "Show in taskbar") +
+          pref(
+            "ShowTray",
+            "Show in system tray",
+            "If both icons are hidden, open the app shortcut to restore the window.",
+          ) +
+          (prefs.ShowTray ? pref("Tray", "Minimize to the system tray") : "") +
+          pref("OnTop", "Always on top", "Applies to the main window and mini mode.") +
+          setting(
+            "Mini mode",
+            "Keep all limits and reset times in a small, resizable window.",
+            btn("miniMode", "Open mini mode", "mini", "outline"),
+          ) +
           setting(
             "Launch at sign-in",
             "Starts Multi Codex under your Windows account.",
             toggle("startup", "Launch at sign-in", meta.login),
           ) +
-          pref("StartMinimized", "Start minimized at sign-in"),
+          pref("StartMinimized", "Start minimized at sign-in") +
+          setting(
+            "Exit application",
+            "The router continues working when the window is closed.",
+            btn("exitConfirm", "Exit app", "power", "outline"),
+          ),
       ),
     )
   );
@@ -494,7 +547,7 @@ function screen() {
       "</div>"
     );
   }
-  const sections = ["settings", "appearance", "routing", "night", "connection", "updates"];
+  const sections = ["settings", "appearance", "routing", "night", "connection", "updates", "about"];
   return (
     '<div class="preferences"><nav class="sections" aria-label="Settings"><h1>Settings</h1>' +
     sections
@@ -504,7 +557,7 @@ function screen() {
       )
       .join("") +
     '</nav><div class="settingsBody">' +
-    { settings, appearance, routing, night: nightPage, connection, updates }[page]() +
+    { settings, appearance, routing, night: nightPage, connection, updates, about }[page]() +
     "</div></div>"
   );
 }

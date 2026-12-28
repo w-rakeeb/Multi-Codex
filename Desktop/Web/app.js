@@ -25,6 +25,7 @@ const nav = {
   night: ["Overnight", "moon"],
   connection: ["Connection", "connect"],
   updates: ["Updates", "download"],
+  about: ["About", "info"],
 };
 const dialog = $("#dialog"),
   pop = $("#pop");
@@ -35,7 +36,6 @@ let meta = {},
   filter = "All",
   scope = "All",
   span = 6,
-  timeLeft = null,
   busy = false,
   probing = false,
   night = false,
@@ -100,7 +100,7 @@ const panel = (body) => '<div class="panel">' + body + "</div>";
 const block = (title, body) => `<section class="block"><h2>${title}</h2>${body}</section>`;
 const chip = (text, ico, cl = "") => `<span class="status ${cl}">${icon(ico)}${text}</span>`;
 function empty() {
-  return `<section class="empty">${appLogo}<h1>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h1><p>${meta.watch ? "Open Connection to import your saved sign-ins." : "Sign in with Codex. Windows protects the saved session on this PC."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Import profiles", "folder-open", "outline")}</div></section>`;
+  return `<section class="empty">${appLogo}<h1>Connect a workspace</h1><p>Sign in with Codex. Windows protects the session on this PC.</p><div class="actionRow">${btn("signin", "Sign in", "log-in", "primary")}</div></section>`;
 }
 
 const group = () =>
@@ -117,11 +117,10 @@ function switchLimit(r) {
     "",
     "switchLimit" + (custom ? " custom" : ""),
     "Switch at " + value + " for " + label(r.id) + (custom ? " (custom)" : " (default)"),
-    meta.watch,
+    false,
   );
 }
 function limitEditor(r) {
-  if (meta.watch) return handoff();
   const account = r ? esc(label(r.id)) : "";
   const n = r ? (r.floor5 ?? d.threshold) : d.threshold;
   const title = r ? "Switch at · " + label(r.id) : "Default switch threshold";
@@ -212,7 +211,12 @@ function person(r, marker = "") {
     `<div class="identity"><strong title="${esc(label(r.id))}">${esc(label(r.id))}</strong><small><span class="plan">${esc(r.plan)}</span>${marker}</small></div>`
   );
 }
+const inUse = (r) => connected() && d.engine?.activeRefs?.includes(r.ref);
+const currentLabel = (r) =>
+  inUse(r) ? "In use" : Array.isArray(d.engine?.activeRefs) ? "Current · Idle" : "Current";
+const featured = () => group().find(inUse) || current();
 function tag(r) {
+  if (inUse(r)) return ["In use", "good"];
   if (r.id === d.pin) return ["Pinned", "tone"];
   if (r.authRequired) return ["Sign in again", "warn"];
   if (r.cooldown > Date.now()) return ["Cooling down", "warn"];
@@ -223,8 +227,9 @@ function tag(r) {
   if (peak(r)) return [r.short === 0 || r.week === 0 ? "Limit reached" : "At threshold", "warn"];
   if (!r.ready) return ["Unavailable", "warn"];
   if (!auto() || !connected()) return ["", ""];
-  if (r.preferred) return [r.id === d.routed ? "Priority" : "Queued", "tone"];
-  if (r.id === d.routed) return ["Last used", "good"];
+  if (r === current() || r.id === current()?.id)
+    return r.id === d.routed ? [currentLabel(r), "good"] : ["Next request", "tone"];
+  if (r.id === d.routed) return ["Previous", ""];
   if (r.recovered) return ["Recovered", "good"];
   if (r.holding) return ["In rotation", "tone"];
   if (inOrder() && r === current()) return ["First up", "tone"];
@@ -250,21 +255,23 @@ function plot(id, large = false) {
   return `<div class="chart"><div class="titleline"><h2>${large ? "Remaining allowance" : "Allowance history"}</h2>${grow}<div class="tabs range">${periods.map((n) => btn(choice + n, n + "h", "", n === span ? "on" : "", "Last " + n + (n === 1 ? " hour" : " hours"))).join("")}</div>${large ? "" : ib("expand:" + id, "expand", "Expand allowance history")}</div>${historyPlot(id, span)}</div>`;
 }
 function hero(r) {
-  let mode = !connected()
-    ? "Last known"
-    : !auto()
-      ? "Pinned"
-      : !d.rows.some(ready)
-        ? "Waiting for allowance"
-        : r.id === d.routed
-          ? "Last used"
-          : r.preferred
-            ? "Next request"
-            : r.recovered
-              ? "Recovered"
-              : inOrder()
-                ? "First eligible"
-                : "Available";
+  let mode = inUse(r)
+    ? "In use"
+    : !connected()
+      ? "Last known"
+      : !auto()
+        ? "Pinned"
+        : !d.rows.some(ready)
+          ? "Waiting for allowance"
+          : r.id === d.routed
+            ? currentLabel(r)
+            : r.preferred
+              ? "Next request"
+              : r.recovered
+                ? "Recovered"
+                : inOrder()
+                  ? "First eligible"
+                  : "Available";
   return `<section class="hero">
   <div class="summary"><button class="feature" data-op="details:${r.id}" title="View details for ${esc(label(r.id))}">${accountLogo}<div><span>${mode}</span><h1>${esc(label(r.id))}</h1></div>${icon("right")}</button>
   <div class="figures">${rate(r, "short")}${rate(r, "week")}</div>${btn("expand:" + r.id, "", "usage", "icon chartAccess", "Inspect allowance history")}</div>
@@ -325,7 +332,7 @@ function includeToggle(r) {
 function row(r, i) {
   const name = label(r.id),
     [text, tone] = tag(r),
-    isActive = connected() && (auto() ? r.id === d.routed && ready(r) : d.pin === r.id);
+    isActive = connected() && (inUse(r) || (!d.rows.some(inUse) && r.id === current()?.id && ready(r)));
   const mark = text ? `<span class="tag ${tone}">${text}</span>` : "";
   const handle = `<button class="handle" data-op="move:${r.id}" aria-label="Move ${esc(name)}, position ${i + 1}" title="Drag to reorder, click for options, or use Alt + ↑ / ↓">${icon("sortable")}<span>${i + 1}</span></button>`;
   const seat = switchLimit(r) + includeToggle(r);
@@ -349,11 +356,9 @@ function home() {
     );
   const rows = visible.map((r) => row(r, all.indexOf(r))).join("");
   const title = scope === "All" ? "Workspaces" : scope;
-  const warn = meta.watch
-    ? companion()
-    : !connected()
-      ? `<div class="note">${icon("unplug")}${d.route === "Direct" ? "Direct mode is on." : d.route === "Legacy" ? "Previous router still active." : "Router offline."}${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`
-      : "";
+  const warn = !connected()
+    ? `<div class="note">${icon("unplug")}${d.route === "Direct" ? "Direct mode is on." : "Router offline."}${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`
+    : "";
   const tools = `<div class="toolbar titleline">
  <button class="filter" data-op="scope" aria-label="Filter workspaces, ${title}"><strong>${title}</strong> <span>${visible.length}</span>${icon("down")}</button>
  ${grow}
@@ -362,7 +367,8 @@ function home() {
  <span class="split"></span><button class="master" role="switch" data-op="toggle:automatic" aria-checked="${auto()}" aria-label="Automatic switching" title="${auto() ? "Turn off Auto and pin the current workspace" : "Unpin and resume Auto"}"><span>${auto() ? "Automatic" : "Pinned"}</span><b>Auto</b><i class="toggle"></i></button>${btn("signin", "<span>Add workspace</span>", "plus", "newWorkspace", "Add workspace")}</div>`;
   return (
     warn +
-    hero(current()) +
+    hero(featured()) +
+    combined() +
     `<section class="accounts">${tools}
  <div class="cols tableHead"><span>Order</span><span>Workspace</span><span>5-hour remaining</span><span>Weekly remaining</span><span class="switchHeading"><span>Switch at</span><span>Auto</span></span><span>Actions</span></div>
  <div class="roster" role="list" aria-label="Workspaces">${rows || '<div class="empty">No workspaces in this view.' + btn("scopeSet:All", "Show all", "", "link") + "</div>"}</div></section>${tall.matches ? `<div class="extras">${overviewExtras()}</div>` : ""}`
@@ -416,9 +422,10 @@ function tick() {
   if (next && Number(next.dataset.time) <= Date.now() && !drag) patch($(".extras"), overviewExtras());
   const refresh = probing || ["checked", "refresh", "status"].includes(busy);
   const btn = $("#refresh");
-  btn.disabled = !!refresh || !!pending;
-  btn.classList.toggle("refreshing", !!refresh);
-  setText($("#clock"), refresh ? "…" : timeLeft === null ? "" : timeLeft < 0 ? "Off" : timeLeft + "s");
+  if (btn) {
+    btn.disabled = !!refresh || !!pending;
+    btn.classList.toggle("refreshing", !!refresh);
+  }
   const now = Date.now();
   for (const el of document.querySelectorAll("[data-time]")) {
     const t = +el.dataset.time;
@@ -437,6 +444,31 @@ function actionFeedback() {
   if (el) el.setAttribute("aria-busy", "true");
 }
 function header() {
+  document.documentElement.classList.toggle("mini", !!prefs.Mini);
+  patch(
+    $("#modeActions"),
+    btn(
+      "topmost",
+      "",
+      prefs.OnTop ? "pin-off" : "pin",
+      "icon",
+      prefs.OnTop ? "Turn off always on top" : "Always on top",
+    ).replace("<button", '<button aria-pressed="' + !!prefs.OnTop + '"') +
+      btn(
+        "miniMode",
+        "",
+        prefs.Mini ? "expand" : "mini",
+        "icon",
+        prefs.Mini ? "Exit mini mode" : "Mini mode",
+      ),
+  );
+  $("#miniTitle").textContent = d?.rows?.length
+    ? d.route !== "Connected"
+      ? d.route
+      : auto()
+        ? "Automatic"
+        : "Pinned"
+    : "Multi Codex";
   tick();
   actionFeedback();
   const settings = !["home", "activity", "reports"].includes(page);
@@ -464,19 +496,11 @@ function header() {
       : "",
   );
   if (!d) return;
-  const live = connected() && prefs.Live && !meta.watch && !d.failed,
+  const live = connected() && prefs.Live && !d.failed,
     pool = group().filter(ready);
   const stamp = Math.max(0, ...d.rows.map((x) => x.updated || 0)),
     preferred = d.rows.find((x) => x.preferred);
-  const state = !connected()
-    ? d.route
-    : meta.watch
-      ? "Read-only"
-      : d.failed
-        ? "Cached"
-        : live
-          ? "Live"
-          : "Connected";
+  const state = !connected() ? d.route : d.failed ? "Cached" : live ? "Live" : "Connected";
   const chosen = d.rows.length ? current() : null;
   const next = inOrder() && pool.find((r) => r !== chosen);
   const info = pending
@@ -519,11 +543,13 @@ function draw(animate = false) {
     oldSpan = oldPlot?.dataset.span;
   const body = $("#page"),
     content =
-      d || ["settings", "appearance", "updates"].includes(page)
-        ? screen()
-        : '<div class="loading">' +
-          (alertMsg ? "Check your connection and refresh." : "Reading workspaces…") +
-          "</div>";
+      prefs.Mini && d
+        ? miniScreen()
+        : d || ["settings", "appearance", "updates", "about"].includes(page)
+          ? screen()
+          : '<div class="loading">' +
+            (alertMsg ? "Check your connection and refresh." : "Reading workspaces…") +
+            "</div>";
   if (animate) body.innerHTML = content;
   else patch(body, content);
   if (pending) actionFeedback();
@@ -558,7 +584,7 @@ const motion = () =>
   document.documentElement.dataset.motion === "on" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function go(dest) {
   if (!nav[dest]) return;
-  previewing = null;
+  if (prefs.Mini) post("miniMode");
   page = dest;
   filter = "All";
   $("main").scrollTop = 0;
@@ -570,7 +596,7 @@ function detailBody(r) {
  ${plot(r.id, true)}
  <div class="resetTimes"><span>5-hour reset <strong>${fmt(r.shortReset)}</strong></span><span>Weekly reset <strong>${fmt(r.weekReset)}</strong></span></div>
  <div class="titleline accountOptions">${includeToggle(r)} Include in Auto ${grow}<span>Switch at</span>${switchLimit(r)}${btn("rename:" + r.id, "Rename", "", "outline")}</div>
- ${meta.watch ? "" : '<div class="profileSession">' + btn("reauth:" + r.id, "Sign in again", "log-in", "outline") + grow + btn("removeProfile:" + r.id, "Remove", "", "danger") + "</div>"}`;
+ ${'<div class="profileSession">' + btn("reauth:" + r.id, "Sign in again", "log-in", "outline") + grow + btn("removeProfile:" + r.id, "Remove", "", "danger") + "</div>"}`;
 }
 function detail(id) {
   const r = find(id);
@@ -580,16 +606,7 @@ function detail(id) {
   detailId = id;
   timeline.schedule();
 }
-function handoff() {
-  modal(
-    "Viewing saved workspaces",
-    "<p>Close the previous switcher and import your sign-ins under Connection. Your previous files stay in place.</p>" +
-      footer("nav:connection", "Open connection"),
-  );
-}
-
 function change(op, value, feedback = "") {
-  if (meta.watch || meta.classic) return handoff();
   if (pending) return toast("Finishing the previous change…");
   const target = (op === "use" || op === "useAuto" || op === "switch") && find(value);
   if (target?.ref) value = String(target.id) + ":" + target.ref;
@@ -623,7 +640,6 @@ function change(op, value, feedback = "") {
   post(op, value);
 }
 function saveOrder(items, ordered = inOrder()) {
-  if (meta.watch) return handoff();
   if (!items.some((x) => !x.disabled && !x.excluded)) return toast("Keep at least one workspace in Auto.");
   const list = items
     .map((x, i) => ({
@@ -764,6 +780,26 @@ function invoke(s, anchor) {
       alertMsg = "";
       header();
       return;
+    case "dismissLogin":
+      signResult = null;
+      draw();
+      return;
+    case "checkConnection":
+      connectionCheck = "Testing local connection…";
+      draw();
+      post("checkConnection");
+      return;
+    case "topmost":
+    case "miniMode":
+      post(op);
+      return;
+    case "exitConfirm":
+      modal(
+        "Exit Multi Codex?",
+        "<p>The local router keeps running. Background usage checks and reports pause until you reopen the app.</p>" +
+          footer("exitApp", "Exit"),
+      );
+      return;
     case "nav":
       return go(v);
     case "details":
@@ -786,12 +822,6 @@ function invoke(s, anchor) {
       if (v === "original") items.sort((a, b) => a.id - b.id);
       return saveOrder(items, v !== "adaptive");
     }
-    case "sample":
-      if (v === "History" || v === "Workspaces") {
-        previewPage = v;
-        draw();
-      }
-      return;
     case "editColor":
       return editColor();
     case "saveColor":
@@ -808,9 +838,8 @@ function invoke(s, anchor) {
       return;
     case "theme":
       if (!themes.includes(v)) return;
-      if (prefs.Theme === v && !prefs.BackgroundHex) return previewColor(v);
+      if (prefs.Theme === v) return;
       prefs.BackgroundHex = "";
-      previewing = null;
       prefs.Theme = v;
       applyCanvas();
       savePrefs();
@@ -880,38 +909,16 @@ function invoke(s, anchor) {
       if (!find(id)?.ref) return;
       modal(
         "Remove " + label(id) + "?",
-        "<p>This removes its saved session from Multi Codex on this PC. Your Codex account, desktop login and original imported files stay in place.</p>" +
+        "<p>This removes its saved session from Multi Codex on this PC. Your Codex account and desktop login stay in place.</p>" +
           footer("forgetProfile:" + find(id).ref, "Remove workspace"),
       );
       return;
     case "forgetProfile":
       if (d.rows.some((r) => r.ref === v)) change("forgetProfile", v);
       return;
-    case "import":
-      if (meta.classic) return handoff();
-      modal(
-        "Import saved sign-ins?",
-        "<p>Multi Codex will protect the imported sessions for this Windows user. Check the order and threshold before connecting. Keep the previous manager closed.</p>" +
-          footer("importNow", "Import profiles"),
-      );
-      return;
-    case "importNow":
-      post("import");
-      return;
-    case "detach":
-      modal(
-        "Disconnect this folder?",
-        "<p>Multi Codex will return to its own profile store. Your original files and router will remain in place.</p>" +
-          footer("detachNow", "Disconnect"),
-      );
-      return;
-    case "detachNow":
-      post("detach");
-      return;
     case "repair":
     case "reconnect":
     case "direct":
-      if (meta.watch) return handoff();
       modal(
         { repair: "Repair connection?", reconnect: "Reconnect Multi Codex?", direct: "Use direct mode?" }[op],
         "<p>Finish active work first. This changes desktop routing and may interrupt requests. Quit and reopen Codex after the change.</p>" +
@@ -961,7 +968,7 @@ document.addEventListener("keydown", (e) => {
   // where they would otherwise discard the user's unfinished edit.
   if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) {
     e.preventDefault();
-    if (!dialog.open) $("#refresh").click();
+    if (!dialog.open && !busy && !probing && !pending) post("refresh");
     return;
   }
   if (e.ctrlKey && (e.key === "0" || e.code === "Numpad0")) {
@@ -1037,7 +1044,7 @@ dialog.addEventListener("close", () => {
 document.addEventListener("pointerdown", (e) => {
   const handle = e.target.closest(".handle");
   if (menuOwner && !pop.contains(e.target) && !menuOwner.contains(e.target)) closeMenu();
-  if (!handle || e.button !== 0 || pending || meta.watch || meta.classic) return;
+  if (!handle || e.button !== 0 || pending) return;
   const row = handle.closest(".account"),
     rows = [...row.parentElement.children],
     index = rows.indexOf(row);
@@ -1163,7 +1170,7 @@ function data(packet, isLive) {
     }
   }
   if (isLive) {
-    if (first || pending || busy || meta.watch || !prefs.Live) return;
+    if (first || pending || busy || !prefs.Live) return;
     if (d.failed && !packet.rows.some((r) => r.valid && r.updated > (find(r.id)?.updated || 0))) return;
     if (
       !d.failed &&
@@ -1236,7 +1243,6 @@ function receive(m) {
       }
       break;
     case "tick":
-      timeLeft = m.left;
       night = m.night;
       tick();
       timeline.tick();
@@ -1244,24 +1250,52 @@ function receive(m) {
     case "prefs": {
       const changed = JSON.stringify(meta) !== JSON.stringify(m);
       meta = m;
+      const wasMini = prefs.Mini;
       prefs = m.prefs;
+      if (wasMini !== prefs.Mini) $("main").scrollTop = 0;
       applyCanvas();
       document.documentElement.dataset.motion = prefs.Motion && meta.motion ? "on" : "off";
       if (changed) draw();
       break;
     }
+    case "connectionResult":
+      connectionCheck =
+        (m.state === "Connected"
+          ? "Local router and desktop configuration verified."
+          : m.state === "Direct"
+            ? "Desktop routing is off."
+            : "Could not verify the local connection.") +
+        (m.startup ? " Startup enabled." : " Startup disabled.");
+      draw();
+      break;
+    case "loginStep":
+      if ($("#loginProgress")) $("#loginProgress").textContent = "Waiting for browser approval…";
+      break;
     case "login":
       if (m.active) {
+        signResult = null;
         modal(
           "Sign in with Codex",
-          '<p>Complete sign-in in your browser. Return here when it finishes.</p><div class="actionRow">' +
+          '<div class="receipt"><i class="spinner"></i><strong id="loginProgress">Opening your browser…</strong></div><p>Finish signing in, then return here. This window updates automatically.</p><div class="actionRow">' +
             btn("cancelLogin", "Cancel sign-in", "", "outline") +
             "</div>",
         );
         dialog.dataset.login = "1";
-      } else if (dialog.dataset.login) {
-        delete dialog.dataset.login;
-        if (dialog.open) dialog.close();
+      } else {
+        if (dialog.dataset.login) {
+          delete dialog.dataset.login;
+          if (dialog.open) dialog.close();
+        }
+        if (typeof m.success === "boolean") {
+          const existing = d?.rows.find((r) => r.ref === m.savedRef);
+          signResult = {
+            ...m,
+            title: m.success ? (existing ? "Workspace updated" : "Workspace added") : "Sign-in incomplete",
+          };
+          if (page !== "connection" && !prefs.Mini) go("connection");
+          else draw();
+          toast(m.success ? signResult.title + ". Updating usage…" : m.message);
+        }
       }
       break;
     case "busy":

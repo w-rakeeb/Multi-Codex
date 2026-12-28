@@ -79,17 +79,19 @@ partial class Relay
     CancellationTokenSource? signingIn;
     async Task Login(string target)
     {
-        if (signingIn != null || Watching || await CheckClassic()) return;
+        if (signingIn != null) return;
         if (target.Length > 0 && !Regex.IsMatch(target, @"\A[0-9a-f]{24}\z")) return;
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
         signingIn = cancel;
         cancel.CancelAfter(TimeSpan.FromMinutes(6));
         Post(new { type = "login", active = true });
         bool success = false;
+        string savedRef = "";
+        LogEvent("Sign-in started");
         string message = "Sign-in could not finish. Check your browser and try again.";
         try
         {
-            var info = Setup(true, false);
+            var info = Setup(true);
             try { info.Environment["MULTI_CODEX_CLIENT"] = await Task.Run(CodexPath, cancel.Token); }
             catch { message = "Install or open the Microsoft Store version of Codex to sign in."; return; }
             info.ArgumentList.Add(target);
@@ -104,8 +106,13 @@ partial class Relay
                     url.Host is not ("auth.openai.com" or "chatgpt.com" or "auth.chatgpt.com"))
                     throw new InvalidDataException();
                 Open(url.AbsoluteUri);
+                Post(new {type="loginStep", stage="browser"});
                 await child.WaitForExitAsync(cancel.Token);
                 success = child.ExitCode == 0;
+                if (success) {
+                    var value = await child.StandardOutput.ReadLineAsync();
+                    if (value != null && Regex.IsMatch(value, @"\A[0-9a-f]{24}\z")) savedRef = value;
+                }
                 if (child.ExitCode == 3) message = "That sign-in belongs to a different workspace. No changes saved.";
             }
             finally
@@ -126,14 +133,14 @@ partial class Relay
             signingIn = null;
             if (ready)
             {
-                Post(new { type = "login", active = false });
+                LogEvent(success ? "Sign-in saved" : cancel.IsCancellationRequested ? "Sign-in cancelled" : "Sign-in unsuccessful");
+                Post(new { type = "login", active = false, success, savedRef, message = success ? "" : message });
                 if (success)
                 {
                     while (busy && ready) await Task.Delay(50);
                     if (ready) await Run("added");
-                    Toast("Workspace signed in. Saved order and selection kept.");
+                    if (ready) await RefreshAll();
                 }
-                else Toast(message);
             }
         }
     }

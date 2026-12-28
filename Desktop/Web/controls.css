@@ -85,12 +85,7 @@ button .ico {
 #nav button.on::after {
   height: 2px;
 }
-#tools #clock {
-  min-width: 3.2ch;
-}
-#tools #refresh {
-  padding-inline: 10px;
-}
+
 #tools #prefs {
   padding-inline: 10px;
 }

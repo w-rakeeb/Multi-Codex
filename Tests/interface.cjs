@@ -135,7 +135,10 @@ data.history = [
 const meta = {
   type: "prefs",
   prefs: {
-    Theme: "Midnight",
+    Theme: "Presence",
+    ShowTaskbar: true,
+    ShowTray: true,
+    Diagnostics: true,
     Names: {},
     Live: true,
     RefreshSeconds: 15,
@@ -147,10 +150,8 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "5.0.0",
+  version: "5.1.0",
   discord: false,
-  classic: false,
-  watch: false,
 };
 (async () => {
   server.listen(0, "127.0.0.1");
@@ -221,7 +222,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "5.0.0", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "5.1.0", notes: "Release tested" });
           },
         };
       },
@@ -336,7 +337,7 @@ const meta = {
       fixture.routed = 2;
       receiveQA({ type: "live", data: { live: true, ...structuredClone(fixture) } });
     });
-    assert.equal(await p.locator(".feature > div > span").innerText(), "Last used");
+    assert.equal(await p.locator(".feature > div > span").innerText(), "Current");
     await click("resume");
     await p.evaluate(() => window.receiveQA({ type: "probe", active: false }));
     await click("toggle:seat1");
@@ -408,8 +409,7 @@ const meta = {
     await p.selectOption("#interval", "30");
     assert.equal((await action("settings")).val.RefreshSeconds, 30);
     await click("nav:appearance");
-    await checkLogo(".previewAccount", 1);
-    assert.equal(await p.locator(".themeOption").count(), 7);
+    assert.equal(await p.locator(".themeOption").count(), 2);
     const canvas = p.locator("html");
     await click("editColor");
     await p.fill("#field", "xyz");
@@ -425,43 +425,13 @@ const meta = {
     await click("editColor");
     await click("defaultColor");
     assert.equal((await action("settings")).val.BackgroundHex, "");
-    const beforeTheme = await canvas.getAttribute("data-theme");
-    const sentPrefs = () => p.evaluate(() => sent.filter((m) => m.op === "settings").length);
-    const beforePreview = await sentPrefs();
-    await p.locator('[data-op="theme:Presence"]').hover();
-    assert.equal(await p.locator(".themePreview").getAttribute("data-theme"), "Presence");
-    assert.equal(await canvas.getAttribute("data-theme"), beforeTheme);
-    await p.evaluate(() => {
-      const snap = structuredClone(fixture);
-      snap.rows[0].updated += 1000;
-      receiveQA({ type: "live", data: { ...snap, live: true } });
-    });
-    assert.equal(await p.locator(".themePreview").getAttribute("data-theme"), "Presence");
-    assert.equal(await sentPrefs(), beforePreview);
-    await p.locator(".previewBar").hover();
-    assert.equal(await p.locator(".themePreview").getAttribute("data-theme"), beforeTheme);
-    await p.locator('[data-op="theme:Midnight"]').focus();
-    await p.keyboard.press("ArrowDown");
-    assert.equal(await p.locator("#themeName").innerText(), "Presence");
-    await p.keyboard.press("Enter");
     assert.equal(await canvas.getAttribute("data-theme"), "Presence");
-    assert.equal((await action("settings")).val.Theme, "Presence");
-    const accents = await p
-      .locator(".themeOption .paletteBand i:nth-child(3)")
-      .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).backgroundColor));
-    assert.equal(new Set(accents).size, 7);
-    await click("sample:Workspaces");
-    await checkLogo(".previewRow", data.rows.length);
-    assert.equal(await p.locator(".previewRow:not(.legend)").count(), data.rows.length);
-    for (const theme of ["Tide", "Aubergine", "Paper", "Forest", "Graphite", "Midnight"]) {
-      await click("theme:" + theme);
-      assert.equal(await canvas.getAttribute("data-theme"), theme);
-      assert.equal((await action("settings")).val.Theme, theme);
+    for (const name of ["Paper", "Presence"]) {
+      await click("theme:" + name);
+      assert.equal(await canvas.getAttribute("data-theme"), name);
+      assert.equal((await action("settings")).val.Theme, name);
       assert.equal(await p.locator('.themeOption[aria-pressed="true"]').count(), 1);
     }
-    await click("sample:History");
-    assert(await p.locator(".themePreview .plot").isVisible());
-    assert.equal(await sentPrefs(), beforePreview + 7);
     await click("toggle:Motion");
     await click("nav:home");
     assert.equal(await p.locator("html").getAttribute("data-motion"), "off");
@@ -470,7 +440,7 @@ const meta = {
         await new Promise(requestAnimationFrame);
         const nodes = [
           ...document.querySelectorAll(
-            "#bar, #nav button, .themeOption, .previewBar, .themeEditor, #tools, .toolbar, .chart, #foot, #warning, .cols .rowActions, .sequence, .preferences, .setting, .meter, .detailHead, .titleline, .upcoming, dialog, #pop",
+            "#bar, #nav button, .themeOption, .sampleWindow, .themes, .combined, .miniItem, .about, .routePanel, #tools, .toolbar, .chart, #foot, #warning, .cols .rowActions, .sequence, .preferences, .setting, .meter, .detailHead, .titleline, .upcoming, dialog, #pop",
           ),
         ];
         const out = nodes
@@ -484,6 +454,35 @@ const meta = {
       });
       assert.deepStrictEqual(overflow, [], JSON.stringify({ size: p.viewportSize(), overflow }));
     };
+    await p.evaluate(() => {
+      const m = structuredClone(metafixture);
+      m.prefs.Mini = true;
+      receiveQA(m);
+      const next = structuredClone(fixture);
+      next.engine = { activeRefs: [next.rows[0].ref] };
+      receiveQA({ type: "data", data: next });
+    });
+    for (const width of [302, 360, 415, 660]) {
+      await p.setViewportSize({ width, height: 480 });
+      await withinFrame();
+      assert.equal(await p.locator(".miniItem").count(), 5);
+      assert.match(await p.locator(".miniItem.used").first().innerText(), /In use/);
+      assert.match(await p.locator(".combined .short").innerText(), /204% left/);
+      assert.match(await p.locator(".combined .week").innerText(), /288% left/);
+    }
+    await p.evaluate(() => {
+      const next = structuredClone(fixture);
+      next.engine = { activeRefs: [] };
+      next.routed = 0;
+      next.rows[1].valid = false;
+      receiveQA({ type: "data", data: next });
+    });
+    assert.match(await p.locator(".miniItem.used").first().innerText(), /Current · Idle/);
+    assert.match(await p.locator(".combined .short").innerText(), /4\/5 reporting/);
+    await p.evaluate(() => {
+      receiveQA(structuredClone(metafixture));
+      receiveQA({ type: "data", data: structuredClone(fixture) });
+    });
     for (const [width, height] of [
       [360, 239],
       [360, 262],
@@ -569,11 +568,11 @@ const meta = {
     await click("toggle:seat1");
     assert.equal(await p.locator('[data-op="toggle:seat1"]').getAttribute("aria-checked"), "true");
     await withinFrame();
-    for (const k of ["night", "connection", "updates"]) {
+    for (const k of ["night", "about", "connection", "updates"]) {
       await click("nav:" + k);
       if (k === "connection") {
         await p.getByText("Multi Codex router", { exact: true }).waitFor();
-        assert(await p.locator('[data-op="reconnect"]').isDisabled());
+        assert(await p.locator('[data-op="refresh"]').isVisible());
         await click("signin");
         assert(await action("signin"));
         await p.evaluate(() => receiveQA({ type: "login", active: true }));
@@ -584,18 +583,15 @@ const meta = {
         await p.getByText("Use direct mode?", { exact: true }).waitFor();
         await click("dismiss");
         assert.equal(await action("direct"), undefined);
+        await click("checkConnection");
+        assert(await action("checkConnection"));
+        await p.evaluate(() => receiveQA({ type: "connectionResult", state: "Connected", startup: true }));
+        assert.match(await p.locator(".probeResult").innerText(), /verified/);
         await p.evaluate(() =>
-          receiveQA({
-            ...structuredClone(metafixture),
-            watch: true,
-            shared: true,
-            prefs: { ...metafixture.prefs, Manager: "Example profiles" },
-          }),
+          receiveQA({ type: "login", active: false, success: true, savedRef: "a".repeat(23) + "0" }),
         );
-        await click("import");
-        await click("importNow");
-        assert(await action("import"));
-        await p.evaluate(() => receiveQA(structuredClone(metafixture)));
+        assert.match(await p.locator(".receipt").innerText(), /Workspace updated/);
+        await click("dismissLogin");
       }
       await withinFrame();
     }

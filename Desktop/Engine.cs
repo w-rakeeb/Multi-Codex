@@ -74,12 +74,10 @@ partial class Relay
         }
         catch { Toast("Discord could not deliver the latest events."); }
     }
-    ProcessStartInfo Setup(bool login, bool observer)
+    ProcessStartInfo Setup(bool login)
     {
         var start = new ProcessStartInfo(Node) { WorkingDirectory = Data, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
         start.Environment["RELAY_DATA"] = Data;
-        start.Environment["RELAY_MANAGER"] = observer ? prefs.Manager : "";
-        start.Environment["RELAY_VIEW"] = observer ? "1" : "0";
         start.Environment.Remove("NODE_OPTIONS");
         start.Environment.Remove("NODE_PATH");
         start.ArgumentList.Add(Path.Combine(Home, "App", login ? "Signin.cjs" : "GuiBridge.cjs"));
@@ -89,35 +87,26 @@ partial class Relay
     {
         if (!ready || busy) return;
         revision++;
+        if (action == "status") lastRoute = "";
         busy = true; blocked = action is not ("status" or "refresh" or "checked");
         if (action == "refresh" || due == long.MaxValue) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L;
         Post(new { type = "busy", action });
         try
         {
-            await CheckClassic();
             if (!ready) return;
-            var observer = Watching;
-            if (blocked && ((observer && action != "import") || classic))
-            {
-                Post(new { type = "failure", text = "Close the previous switcher and import the profiles in Connection first." });
-                return;
-            }
-            if (observer && action == "checked") action = "refresh";
             if (!File.Exists(Node)) { Post(new { type = "failure", node = true, text = "Extract the complete Multi Codex release to restore the local runtime." }); return; }
-            var data = await Request(action, action == "import" ? prefs.Manager : value, action != "import" && observer);
+            var data = await Request(action, value);
             if (!ready) return;
-            if (data["error"] != null) { Post(new { type = "failure", text = data["error"]!.GetValue<string>() }); return; }
-            if (action == "import")
-            {
-                prefs.Manager = ""; prefs.Control = false; prefs.Names.Clear(); Save(prefs); OptionsChanged();
-                due = Environment.TickCount64;
-            }
+            if (data["error"] != null) { LogEvent("Local command rejected"); Post(new { type = "failure", text = data["error"]!.GetValue<string>() }); return; }
             if (action == "forgetProfile") { prefs.Names.Remove(value); Save(prefs); OptionsChanged(); }
             var route = data["route"]!.GetValue<string>();
             var pin = data["pin"]!.GetValue<int>();
             var index = pin >= 0 ? pin : data["routed"]!.GetValue<int>();
             tray.Text = "Multi Codex · " + route + (pin >= 0 ? " · Manual" : " · Automatic");
             if (prefs.Alerts && lastRoute == "Connected" && route == "Offline") tray.ShowBalloonTip(5000, "Multi Codex", "The local router is offline.", F.ToolTipIcon.Warning);
+            if (lastRoute != route) LogEvent("Connection " + (route == "Connected" ? "connected" : route == "Direct" ? "direct" : "offline"));
+            if (action is "seatThreshold" or "threshold" or "repair" or "direct" or "reconnect" or "switch" or "automatic" or "forgetProfile" or "order" or "use" or "useAuto") LogEvent("Completed " + action);
+            Track(data);
             lastRoute = route;
             var row = data["rows"]!.AsArray().FirstOrDefault(r => r?["id"]?.GetValue<int>() == index);
             bool low = row != null && new[] { "short", "week" }.Any(x => row[x]?.GetValue<double>() is >= 0 and <= 10);
@@ -130,7 +119,7 @@ partial class Relay
             var payload = await Task.Run(() => JsonSerializer.Serialize(new { type = "data", action, data }));
             if (ready) view.CoreWebView2.PostWebMessageAsJson(payload);
         }
-        catch { Post(new { type = "failure", text = "Could not read workspace data. Verify the selected folder, Node.js and the engine files." }); }
+        catch { LogEvent("Workspace read failed"); Post(new { type = "failure", text = "Could not read workspace data. Check the installation and try again." }); }
         finally
         {
             if (Environment.TickCount64 >= due) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L;

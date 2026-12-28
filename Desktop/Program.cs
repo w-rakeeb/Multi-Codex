@@ -23,7 +23,7 @@ using F = System.Windows.Forms;
 
 record Options
 {
-    public string Theme { get; set; } = "Graphite";
+    public string Theme { get; set; } = "Presence";
     public string BackgroundHex { get; set; } = "";
     public int RefreshSeconds { get; set; } = 15;
     public bool Live { get; set; } = true;
@@ -34,8 +34,11 @@ record Options
     public bool PreferReset { get; set; } = true;
     public bool Overnight { get; set; } = true;
     public bool Motion { get; set; } = true;
-    public string Manager { get; set; } = "";
-    public bool Control { get; set; }
+    public bool ShowTray {get;set;} = true;
+    public bool Mini {get;set;}
+    public bool OnTop {get;set;}
+    public bool ShowTaskbar {get;set;} = true;
+    public bool Diagnostics {get;set;} = true;
     public Dictionary<string, string> Names { get; set; } = new();
 }
 
@@ -73,13 +76,16 @@ partial class Relay : Window
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(stream);
             if (doc.RootElement.TryGetProperty("lastAccountIndex", out var id) && id.ValueKind == JsonValueKind.Number) last = id.GetInt32();
+            foreach (var key in new[] {"requests", "sockets", "active","rotations"})
+                if (doc.RootElement.TryGetProperty(key, out var n) && n.TryGetInt32(out var value)) last = HashCode.Combine(last, value);
+            if(doc.RootElement.TryGetProperty("activeRefs", out var refs))last=HashCode.Combine(last,refs.GetRawText());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException) { }
         return (Stamp("allowances.json"), Stamp("workspaces.json"), Stamp("routing.json"), last);
     }
     async Task Live()
     {
-        if (!haveSnapshot || readingLive || !prefs.Live || Watching) return;
+        if (!haveSnapshot || readingLive || !prefs.Live) return;
         readingLive = true;
         var ticket = revision;
         var scope = Profiles;
@@ -87,12 +93,12 @@ partial class Relay : Window
         {
             var stamp = await Task.Run(() => LiveStamp(scope));
             if (stamp == liveStamp && Environment.TickCount64 < nextLiveCheck) return;
-            if (ticket != revision || busy || !ready || await CheckClassic()) return;
             if (ticket != revision || busy || !ready) return;
-            var data = await Request("live", "", false);
+            var data = await Request("live", "");
             if (ticket != revision || !ready || busy || !prefs.Live || data?["live"]?.GetValue<bool>() != true) return;
             liveStamp = stamp;
             nextLiveCheck = Environment.TickCount64 + 15000;
+            Track(data);
             AttachResetClock(data);
             Post(new { type = "live", data });
         }
@@ -101,26 +107,7 @@ partial class Relay : Window
     }
     int warned = -1;
     string lastRoute = "";
-    bool classic;
-    bool Watching => prefs.Manager != "";
-    // Process enumeration can cost several frames on a busy desktop. Only
-    // display state is cached. Each write gets an independent, fresh guard.
-    async Task<bool> CheckClassic()
-    {
-        var found = await Task.Run(ClassicRunning);
-        if (classic != found)
-        {
-            classic = found;
-            OptionsChanged();
-        }
-        return found;
-    }
     string Profiles => Path.Combine(Data, "Profiles");
-    static bool ClassicRunning()
-    {
-        foreach (var p in Process.GetProcessesByName("Workspace Switcher")) { using (p) { if (!p.HasExited) return true; } }
-        return false;
-    }
     // Keep the existing startup value so upgrades cannot start two managers.
     static void MigrateStartup()
     {
@@ -162,9 +149,6 @@ partial class Relay : Window
             Directory.CreateDirectory(Path.Combine(Data, "GUI"));
             EnsurePrivateProfiles();
             var options = File.Exists(Prefs) ? JsonSerializer.Deserialize<Options>(File.ReadAllText(Prefs), Json) ?? new() : new Options();
-            if (options.Manager == "" && !File.Exists(Path.Combine(Data, "Profiles", "workspaces.json")) &&
-                File.Exists(Path.Combine(Data, "Profiles", "openai-codex-accounts.json")))
-            { options.Manager = Data; options.Control = false; Save(options); }
             if (!File.Exists(Prefs)) Save(options);
             MigrateStartup();
             var app = new Application();
@@ -178,20 +162,24 @@ partial class Relay : Window
     {
         prefs = options;
         Title = "Multi Codex";
+        ShowInTaskbar = prefs.ShowTaskbar;
+        Topmost = prefs.OnTop;
         ConfigureFrame();
+        LogEvent("Window started");
         var iconSize = F.SystemInformation.SmallIconSize;
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("window-icon"))
             tray.Icon = stream == null
                 ? System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)
                 : new System.Drawing.Icon(stream, iconSize);
         tray.Text = Title;
-        tray.Visible = true;
+        tray.Visible = prefs.ShowTray;
         var menu = tray.ContextMenuStrip = new F.ContextMenuStrip();
         menu.Items.Add("Open Multi Codex", null, (_, _) => Restore());
+        menu.Items.Add("Toggle mini mode", null, (_, _) => { Restore(); ChangeMode(!prefs.Mini); });
         menu.Items.Add("Refresh workspaces", null, (_, _) => _ = RefreshAll());
         menu.Items.Add("Exit Multi Codex", null, (_, _) => { exit = true; Close(); });
         tray.DoubleClick += (_, _) => Restore();
-        StateChanged += (_, _) => { if (IsLoaded && prefs.Tray && WindowState == WindowState.Minimized) Hide(); };
+        StateChanged += (_, _) => { if (IsLoaded && ((prefs.Tray && prefs.ShowTray) || !prefs.ShowTaskbar) && WindowState == WindowState.Minimized) Hide(); };
         Closing += (_, e) =>
         {
             if (!exit && prefs.Background) { e.Cancel = true; Hide(); return; }
@@ -202,7 +190,7 @@ partial class Relay : Window
         if (startup && prefs.StartMinimized) { ShowActivated = false; WindowState = WindowState.Minimized; }
         Loaded += async (_, _) =>
         {
-            if (startup && prefs.StartMinimized && prefs.Tray) Hide();
+            if (startup && prefs.StartMinimized && ((prefs.Tray && prefs.ShowTray) || !prefs.ShowTaskbar)) Hide();
             try { await Initialize(); } catch { MessageBox.Show("Multi Codex requires the Microsoft Edge WebView2 Runtime. Verify the installation and reopen Multi Codex.", "Multi Codex"); exit = true; Close(); }
         };
     }
@@ -239,7 +227,7 @@ partial class Relay : Window
     void Toast(string text) => Post(new { type = "toast", text });
     void OptionsChanged()
     {
-        Post(new { type = "prefs", prefs, version = VersionName, login = StartupEnabled(), motion = SystemParameters.ClientAreaAnimation, discord = File.Exists(Hook), classic, shared = prefs.Manager != "", watch = Watching });
+        Post(new { type = "prefs", prefs, version = VersionName, login = StartupEnabled(), motion = SystemParameters.ClientAreaAnimation, discord = File.Exists(Hook), routerStartup = RouterStartup(), runtime = Environment.Version.ToString(), webview = view.CoreWebView2?.Environment.BrowserVersionString, build = ThisBuild });
     }
     void Tick()
     {
@@ -250,7 +238,7 @@ partial class Relay : Window
         if (active != night) { night = active; if (SetThreadExecutionState(active ? 0x80000001u : 0x80000000u) == 0) Toast("Windows could not keep this computer awake."); }
         if (!busy && !probing && prefs.RefreshSeconds > 0 && now >= due) _ = RefreshAll();
         else if (!busy) _ = Live();
-        Post(new { type = "tick", night, left = prefs.RefreshSeconds == 0 ? -1 : Math.Max(0, (due - now + 999) / 1000) });
+        Post(new { type = "tick", night });
     }
     async Task Handle(JsonElement m)
     {
@@ -264,13 +252,29 @@ partial class Relay : Window
                 if (prefs.RefreshSeconds > 0) due = Environment.TickCount64;
                 return;
             case "resetSize": PlaceFrame(true); return;
+            case "miniMode": ChangeMode(!prefs.Mini); return;
+            case "topmost": Topmost = prefs.OnTop = !prefs.OnTop; Save(prefs); OptionsChanged(); return;
+            case "creator": Open("https://github.com/w-rakeeb"); return;
+            case "issues": Open(Repo + "/issues"); return;
+            case "docs": Open(Repo + "#getting-started"); return;
+            case "safety": Open(Repo + "/blob/main/SECURITY.md"); return;
+            case "notices": Open(Path.Combine(Home,"Notices")); return;
+            case "logs": Directory.CreateDirectory(LogDir); Open(LogDir); return;
+            case "recovery":
+                var recovery = Path.Combine(Profiles,"Recovery");
+                if (Directory.Exists(recovery)) Open(recovery); else Toast("No connection backups yet.");
+                return;
+            case "copyHealth":
+                if (healthSummary == "") { Toast("Run a connection check first."); return; }
+                System.Windows.Clipboard.SetText(healthSummary); Toast("Diagnostics copied without account details."); return;
+            case "exitApp": exit = true; Close(); return;
             case "repo": Open(Repo); return;
             case "release": Open(Repo + "/releases/latest"); return;
             case "updates": await Updates(); return;
             case "node": Open("https://nodejs.org/en/download"); return;
             case "reports":
                 {
-                    var folder = Path.Combine(Watching ? prefs.Manager : Data, "Reports"); if (Directory.Exists(folder)) Open(folder); else Toast("Your first report will be saved after a usage refresh."); return;
+                    var folder = Path.Combine(Data, "Reports"); if (Directory.Exists(folder)) Open(folder); else Toast("Your first report will be saved after a usage refresh."); return;
                 }
             case "cancelLogin": signingIn?.Cancel(); return;
             case "discord": SetHook(val); OptionsChanged(); return;
@@ -281,6 +285,10 @@ partial class Relay : Window
                     bool reset = prefs.RefreshSeconds != next.RefreshSeconds;
                     if (!ValidCanvas(next.BackgroundHex)) return;
                     prefs.BackgroundHex = next.BackgroundHex;
+                    prefs.Diagnostics = next.Diagnostics;
+                    prefs.ShowTray = tray.Visible = next.ShowTray;
+                    prefs.ShowTaskbar = ShowInTaskbar = next.ShowTaskbar;
+                    Topmost = prefs.OnTop = next.OnTop;
                     prefs.Live = next.Live; prefs.Theme = next.Theme; SetFrameTheme(); prefs.Motion = next.Motion; prefs.Overnight = next.Overnight; prefs.Alerts = next.Alerts; prefs.Tray = next.Tray; prefs.Background = next.Background; prefs.StartMinimized = next.StartMinimized; prefs.PreferReset = next.PreferReset; prefs.RefreshSeconds = next.RefreshSeconds;
                     Save(prefs); if (reset) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L; OptionsChanged(); return;
                 }
@@ -308,21 +316,12 @@ partial class Relay : Window
         if (busy || !ready) { Post(new { type = "failure", text = "Another change is finishing. Please try again." }); return; }
         switch (op)
         {
-            case "link":
-                if (File.Exists(Path.Combine(Profiles, "workspaces.json"))) { Toast("A local workspace list already exists. Add an account with Sign in."); return; }
-                {
-                    using var picker = new F.FolderBrowserDialog { Description = "Select the classic workspace manager folder", UseDescriptionForTitle = true, ShowNewFolderButton = false };
-                    if (picker.ShowDialog() != F.DialogResult.OK) return;
-                    if (!File.Exists(Path.Combine(picker.SelectedPath, "Profiles", "openai-codex-accounts.json")) || !Directory.Exists(Path.Combine(picker.SelectedPath, "Reports"))) { Toast("Select the folder containing Profiles and Reports."); return; }
-                    prefs.Manager = picker.SelectedPath; prefs.Control = false; prefs.Names.Clear(); break;
-                }
-            case "detach": prefs.Manager = ""; prefs.Control = false; prefs.Names.Clear(); break;
-            case "import":
-                if (!Watching || await CheckClassic()) { Toast("Close the previous switcher before importing."); return; }
-                await Run("import"); return;
             case "signin":
-                if (Watching || classic) { Toast("Connect local profiles before signing in."); return; }
                 await Login(val); return;
+            case "checkConnection":
+                await Run("status");
+                Post(new { type = "connectionResult", state = lastRoute, startup = RouterStartup() });
+                return;
             case "status": await Run(op); return;
             case "refresh": await RefreshAll(); return;
             case "order":
@@ -342,6 +341,5 @@ partial class Relay : Window
                 await Run(op, val); return;
             default: return;
         }
-        haveSnapshot = false; Save(prefs); OptionsChanged(); await Run("status"); if (prefs.RefreshSeconds > 0) due = Environment.TickCount64;
     }
 }

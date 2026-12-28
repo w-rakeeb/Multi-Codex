@@ -7,8 +7,8 @@ The desktop app owns a local set of authorized workspaces. A dedicated process h
 - **Sign in** opens the [official Codex authentication flow](https://developers.openai.com/codex/auth/) through the Microsoft Store desktop client. The client receives a separate temporary home. Multi Codex checks the returned workspace and verifies a usage reading before committing a grant. The pending home is removed on completion or cancellation.
 - **Storage** uses a random local reference per sign-in. The host applies Windows DPAPI in current-user mode with the workspace reference as additional entropy. Account labels, thresholds, usage readings, window state and local recovery copies are private files. Only display data goes to the WebView. Windows account protection cannot isolate a user from other software already running as that same user.
 - **Renewal** uses the refresh grant with its original public client ID. A per-workspace lock prevents concurrent renewals. A late response cannot replace a newer sign-in or recreate a removed profile. Repeated sign-in with the same user and workspace preserves the existing order.
-- **Import** reads supported local profile exports once. Credentials are protected before the new account list becomes visible. The source manager is never invoked. Reuse of a previous reference requires a consistent saved snapshot. A different login in the same business gets a separate seat.
-- **Remove** deletes the local sign-in and rule. It does not revoke access at OpenAI. Historical readings, original export files and previous recovery copies can remain on disk. Use the account provider to revoke a session if needed.
+
+- **Remove** deletes the local sign-in and rule. It does not revoke access at OpenAI. Historical readings, reports and recovery copies can remain on disk. Use the account provider to revoke a session if needed.
 
 ## Selecting a workspace
 
@@ -22,7 +22,7 @@ The desktop app owns a local set of authorized workspaces. A dedicated process h
 
 The installer keeps the standard OpenAI provider and sets the desktop HTTP and realtime base URLs to a loopback listener. Only an exact managed configuration block can be changed automatically. Startup is registered in the current Windows user's Run key. The router answers a private health challenge before Multi Codex changes the desktop configuration. Another listener on the expected port fails that check.
 
-Use **Repair** if the listener stopped. Multi Codex checks the startup entry and restarts its own engine on the saved port. It leaves unrelated processes alone. During a migration an already running older listener may have active conversations. Finish those sessions and fully reopen Codex. After a reboot the new startup entry is sufficient.
+Use **Repair** if the listener stopped. Multi Codex checks the startup entry and restarts its own engine on the saved port. It leaves unrelated processes alone. The app will wait for an idle router before enabling a new version of the live indicators. Quit Codex fully to close idle sockets.
 
 A connection is accepted only on the expected loopback host with the matching desktop bearer. The router rejects foreign browser origins, arbitrary targets, proxy tunneling and redirects. Only supported paths and selected headers reach the fixed Codex service. In-flight requests and responses can include sensitive content. Use only workspaces permitted to receive that content.
 
@@ -37,4 +37,19 @@ npm.cmd ci --prefix App --ignore-scripts --no-fund --no-audit
 node --test "Tests/*.test.cjs"
 ~~~
 
-The test suite uses disposable directories, synthetic identities, test-only loopback servers and an in-memory startup substitute. It covers concurrent renewal, wrong-account protection, import failures, pinning, threshold boundaries, missing readings, ordered failover, reset behavior, split streams, WebSocket continuation, desktop configuration preservation and recovery. The Windows release build also checks the packaged reset clock. See [the setup guide](README.md) for desktop UI tests.
+The test suite uses disposable directories, synthetic identities, test-only loopback servers and an in-memory startup substitute. It covers concurrent renewal, wrong-account protection, pinning, threshold boundaries, missing readings, ordered failover, reset behavior, split streams, WebSocket continuation, desktop configuration preservation and recovery. The Windows release build also checks the packaged reset clock.
+
+## Interface tests
+
+To test local reset times, run `./Tests/reset-clock.ps1 -AssemblyPath` followed by the path to the built **Multi Codex.dll** in PowerShell 7. The test leaves Windows settings unchanged.
+
+To run the optional interface checks, use a local Edge installation or set BROWSER_EXE to a Chromium executable. These tests use fictional data on loopback and leave the installed application alone.
+
+~~~powershell
+npm install --prefix Tests --ignore-scripts --no-save --no-package-lock playwright-core@1.66.1
+node Tests/interface.cjs
+$env:DPI = '1.5'
+node Tests/interface.cjs
+~~~
+
+The app uses [ws](https://github.com/websockets/ws) for WebSocket framing. It embeds [Public Sans](https://github.com/uswds/public-sans), [Manrope](https://github.com/sharanda/manrope) and [Lucide](https://github.com/lucide-icons/lucide). Their licenses are in **Media** and in the release notices.

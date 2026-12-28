@@ -10,7 +10,6 @@ const dir = fs.mkdtempSync(path.join(scratch, "test-"));
 const profiles = path.join(dir, "Profiles");
 for (const pathName of ["Profiles", "GUI", "Reports", "Desktop"]) fs.mkdirSync(path.join(dir, pathName));
 process.env.RELAY_DATA = dir;
-process.env.RELAY_MANAGER = "";
 process.env.RELAY_VIEW = "0";
 process.env.USERPROFILE = path.join(dir, "Desktop");
 process.env.CODEX_HOME = path.join(profiles, "Codex");
@@ -145,16 +144,6 @@ test("overnight cooldown, report and live view isolation", async () => {
   }
   assert.equal(calls, 1);
   assert(fs.existsSync(path.join(dir, "Reports", "Morning-2026-05-01.txt")));
-  const config = { RELAY_MANAGER: dir, RELAY_VIEW: "1" };
-  const copy = () =>
-    ["Profiles/workspaces.json", "Profiles/routing.json", "Reports/observations.json"].map((k) =>
-      fs.readFileSync(path.join(dir, k), "utf8"),
-    );
-  const prev = copy();
-  assert.equal(command("refresh", config).rows.length, 3);
-  for (const cmd of ["switch", "order", "automatic", "repair", "direct", "threshold"])
-    assert(command(cmd, config).error);
-  assert.deepEqual(copy(), prev);
 });
 
 test("cached pin checks cover stale data, reset boundaries and seat-specific thresholds", () => {

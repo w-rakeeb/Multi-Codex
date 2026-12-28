@@ -33,10 +33,10 @@ New-Item -ItemType Directory "$dest\App\node_modules" | Out-Null
 Copy-Item -LiteralPath App/node_modules/ws -Destination "$dest\App\node_modules\ws" -Recurse
 Copy-Item App/node_modules/ws/LICENSE "$dest\Notices\ws-LICENSE.txt"
 Copy-Item Media/*-LICENSE.txt "$dest\Notices"
-Copy-Item README.md,ENGINE.md "$dest"
+Copy-Item README.md,ENGINE.md,SECURITY.md "$dest"
 # Include only the synthetic illustrations referenced from the offline guide.
 New-Item -ItemType Directory "$dest\Media" | Out-Null
-Copy-Item -LiteralPath 'Media/Workspaces.png','Media/Routing.png','Media/Compact.png' -Destination "$dest\Media"
+Copy-Item -LiteralPath 'Media/Workspaces.png','Media/Routing.png','Media/Mini.png','Media/Connection.png','Media/Paper.png','Media/Appearance.png','Media/Logo.png' -Destination "$dest\Media"
 foreach ($package in 'microsoft.web.webview2','microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64') {
   Get-ChildItem "$env:NUGET_PACKAGES\$package\*\*" -File |
     Where-Object { $_.Name -match '^(LICENSE|NOTICE|THIRD-PARTY-NOTICES)(\.txt)?$' } |

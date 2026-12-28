@@ -1,0 +1,722 @@
+/* Match the native caption's density. Keep icon strokes on a 20 px canvas. */
+#modeActions,
+#tools,
+.modeStrip,
+.probeActions,
+.themeCaption,
+.sampleTop,
+.brandLine,
+.miniName,
+.routeHeading,
+.receipt,
+.miniMeter > div:first-child,
+.total > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#modeActions {
+  gap: 3px;
+}
+#tools #modeActions button {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  padding: 0;
+}
+#modeActions button[aria-pressed="true"] {
+  color: var(--short);
+  background: var(--active);
+}
+#nav .ico,
+#tools .ico,
+.sections button .ico {
+  width: 20px;
+  height: 20px;
+  shape-rendering: geometricPrecision;
+}
+#nav button,
+#tools button {
+  font-size: 14px;
+}
+#miniTitle {
+  display: none;
+}
+button {
+  cursor: pointer;
+  transition:
+    background-color 0.14s,
+    color 0.14s,
+    border-color 0.14s;
+}
+button:disabled {
+  cursor: default;
+}
+button:focus-visible {
+  outline-offset: 2px;
+}
+body :is(.outline, .use, .switchLimit, .icon, .aboutLink, .quiet, .themeOption):active:enabled {
+  background-color: color-mix(in srgb, var(--ink) 14%, var(--bg));
+  transform: translateY(1px);
+}
+body button.outline,
+body .account .use,
+body .switchLimit,
+body .setting select {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+body button.outline:hover,
+body .switchLimit:hover,
+body .account .use:enabled:hover,
+body .aboutLink:hover,
+body .themeOption:hover {
+  background-color: var(--raise);
+  border-color: var(--subtle);
+}
+body button.switchLimit {
+  min-width: 60px;
+  gap: 4px;
+  padding: 0 5px;
+  font-size: 13.5px;
+}
+body button.switchLimit.custom {
+  border-color: color-mix(in srgb, var(--short) 40%, var(--line));
+  color: var(--short);
+  background-color: color-mix(in srgb, var(--short) 12%, var(--bg));
+}
+body .switchLimit .ico {
+  width: 14px;
+  height: 14px;
+}
+body .account .rowActions .pinBtn {
+  border: 1px solid transparent;
+}
+body .account .rowActions .pinBtn:hover {
+  border-color: var(--border);
+}
+#page .colorButton {
+  min-height: 39px;
+  gap: 10px;
+  letter-spacing: 0.015em;
+  padding-inline: 10px 11px;
+}
+#page .colorButton .swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border-color: var(--subtle);
+}
+#page .colorButton .ico {
+  color: var(--muted);
+  width: 15px;
+  height: 15px;
+}
+.themes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 20px;
+}
+button.themeOption {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 5px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+}
+.themeOption[aria-pressed="true"] {
+  border-color: var(--short);
+  outline: 1px solid var(--short);
+  outline-offset: -2px;
+}
+.themeOption .sampleWindow {
+  display: block;
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 0 6%;
+  overflow: hidden;
+}
+.sampleTop {
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  min-height: 43px;
+}
+.sampleBody {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+  padding: 25px 0 28px;
+}
+.sampleBody strong,
+.themeCaption small,
+.miniMeter small,
+.total small,
+.totalLabel small,
+.routePanel p,
+.about p,
+.receipt p,
+.credit {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 460;
+  line-height: 1.5;
+}
+.sampleBody span {
+  display: grid;
+  gap: 6px;
+}
+.sampleBody b {
+  font: 680 26px Manrope;
+}
+.sampleBody span:after {
+  content: "";
+  height: 5px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--short) var(--preview-short), var(--bar) var(--preview-short));
+}
+.sampleBody span + span:after {
+  background: linear-gradient(90deg, var(--week) var(--preview-week), var(--bar) var(--preview-week));
+}
+.themeCaption {
+  padding: 14px 10px 10px;
+  font-size: 15px;
+}
+.themeCaption i {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+}
+.themeOption[aria-pressed="true"] .themeCaption i {
+  color: var(--on-action);
+  background: var(--action);
+  border-color: var(--action);
+}
+.themeCaption i svg.ico {
+  width: 14px;
+  height: 14px;
+}
+.combined {
+  display: grid;
+  grid-template-columns: minmax(128px, 0.67fr) 1fr 1fr;
+  align-items: center;
+  gap: clamp(25px, 5vw, 84px);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.totalLabel strong,
+.totalLabel small {
+  display: block;
+}
+.totalLabel strong {
+  font: 660 16px Manrope;
+  letter-spacing: -0.02em;
+}
+.totalLabel small {
+  margin-top: 3px;
+}
+.total > div,
+.miniMeter > div {
+  justify-content: space-between;
+}
+.total strong {
+  font-size: 13px;
+  font-weight: 540;
+}
+.total span {
+  font-size: 14px;
+  font-weight: 640;
+}
+.total small {
+  font-size: 12px;
+  display: block;
+}
+.totalTrack {
+  display: flex;
+  gap: 3px;
+  margin: 7px 0 4px;
+}
+.totalTrack i {
+  height: 5px;
+  flex: 1;
+  background: var(--bar);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.totalTrack i.unknown {
+  background: repeating-linear-gradient(125deg, var(--border) 0 1px, transparent 1px 3px);
+}
+.totalTrack b {
+  display: block;
+  height: 100%;
+  background: var(--short);
+}
+.week .totalTrack b {
+  background: var(--week);
+}
+.routePanel {
+  margin: 16px 0 4px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.routePanel p,
+.receipt p {
+  margin-top: 4px;
+}
+.routeHeading .status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.routeHeading strong {
+  font-size: 16px;
+}
+.routePanel dl,
+.about dl {
+  display: grid;
+  margin: 20px 0;
+  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.routePanel dt,
+.about dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.routePanel dd,
+.about dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.routePanel dd {
+  font: 650 23px Manrope;
+}
+.routePanel .probeResult:empty {
+  display: none;
+}
+.routePanel .probeResult {
+  margin-top: 12px;
+}
+.probeActions {
+  flex-wrap: wrap;
+}
+.receipt {
+  padding: 14px 0;
+  gap: 12px;
+}
+.receipt > .ico {
+  color: var(--good);
+  width: 23px;
+  height: 23px;
+}
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border);
+  border-top-color: var(--short);
+  border-radius: 50%;
+}
+:root[data-motion="on"] .spinner {
+  animation: checking 0.75s linear infinite;
+}
+@keyframes checking {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.brandLine {
+  gap: 17px;
+  padding: 7px 0 12px;
+}
+.brandLine h2 {
+  font-size: 25px;
+  margin: 0;
+}
+.brandLine .appLogo {
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+}
+.about > p,
+.brandLine p {
+  font-size: 14px;
+}
+.about dl {
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding: 22px 0;
+  border-block: 1px solid var(--line);
+}
+.linkGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+}
+.aboutLink {
+  display: flex;
+  width: 100%;
+  padding: 12px 8px;
+  justify-content: flex-start;
+  gap: 12px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.aboutLink .ico:last-child {
+  margin-left: auto;
+  width: 16px;
+  color: var(--muted);
+}
+.about .credit {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin-top: 15px;
+}
+#dialog .limitField input {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 5px 9px;
+  color: var(--ink);
+}
+#dialog .limitField input:focus {
+  outline: 2px solid var(--short);
+  outline-offset: 2px;
+}
+#dialog .actionRow {
+  gap: 8px;
+}
+:root.mini #nav,
+:root.mini #prefs,
+:root.mini #tools .split,
+:root.mini #foot {
+  display: none;
+}
+:root.mini #miniTitle {
+  display: block;
+  font-size: 14px;
+  font-weight: 620;
+}
+:root.mini #bar {
+  height: 43px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+:root.mini body {
+  grid-template-rows: 43px minmax(0, 1fr);
+}
+:root.mini main {
+  padding: 0 13px 12px;
+}
+.miniBody {
+  max-width: 760px;
+  margin: auto;
+}
+.combined.condensed {
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 15px;
+  padding: 10px 0;
+}
+.condensed .totalLabel {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.condensed .totalLabel strong {
+  font-size: 14px;
+}
+button.miniItem {
+  width: 100%;
+  display: block;
+  text-align: left;
+  white-space: normal;
+  min-height: 0;
+  height: auto;
+  padding: 10px 5px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+}
+button.miniItem.used,
+button.miniItem:hover {
+  background: var(--active);
+  border-radius: 7px;
+}
+.miniName .portrait {
+  width: 22px;
+  height: 22px;
+}
+.miniName strong {
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+.miniName small {
+  font-size: 12px;
+  color: var(--muted);
+  flex: none;
+}
+.miniItem.used .miniName small {
+  color: var(--good);
+}
+.miniPair {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.miniMeter small {
+  font-size: 12px;
+}
+.miniMeter b {
+  font-size: 14px;
+}
+.miniMeter .totalTrack {
+  margin: 3px 0 2px;
+}
+.miniMeter .totalTrack i {
+  height: 4px;
+}
+.miniMeter > small {
+  display: block;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 925px) {
+  #nav .ico,
+  #tools .ico {
+    width: 18px;
+    height: 18px;
+  }
+  .account .rowActions button.use {
+    padding: 0 6px;
+    min-width: 70px;
+  }
+  .totalLabel strong {
+    font-size: 14px;
+  }
+}
+@media (max-width: 740px) {
+  .combined {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 19px;
+  }
+  .totalLabel {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #nav button,
+  #tools button {
+    font-size: 13px;
+  }
+  .themes {
+    gap: 12px;
+  }
+  .settingsBody .setting {
+    gap: 10px;
+  }
+  .preferences .sections {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    scrollbar-width: thin;
+  }
+  .preferences .sections button {
+    flex: 1;
+    min-width: max-content;
+    flex-direction: row;
+    padding: 6px 9px;
+    min-height: 34px;
+  }
+  .preferences .sections button span {
+    font-size: 13px;
+  }
+  .preferences .sections button svg.ico {
+    display: none;
+  }
+}
+@media (max-width: 550px) {
+  .themes {
+    gap: 9px;
+  }
+  .themeCaption {
+    font-size: 13px;
+    padding: 10px 5px 6px;
+    gap: 6px;
+  }
+  .sampleBody {
+    padding: 13px 0;
+    gap: 6px;
+  }
+  .sampleBody b {
+    font-size: 19px;
+  }
+  .sampleBody strong,
+  .themeCaption small {
+    font-size: 12px;
+  }
+  .sampleTop {
+    font-size: 12px;
+    min-height: 33px;
+  }
+  .sampleTop .ico {
+    width: 14px;
+    height: 14px;
+  }
+  .routePanel {
+    padding: 13px;
+  }
+  .routePanel dl {
+    grid-template-columns: 1fr 1fr;
+  }
+  .about dl {
+    gap: 16px 8px;
+  }
+  .linkGrid {
+    grid-template-columns: 1fr;
+  }
+  .about .appLogo {
+    height: 41px;
+    width: 41px;
+  }
+  .brandLine {
+    gap: 8px;
+  }
+  .brandLine h2 {
+    font-size: 19px;
+  }
+  .brandLine p,
+  .about dt,
+  .about dd {
+    font-size: 12px;
+  }
+  .account.cols .seat button.switchLimit {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  #tools,
+  #modeActions {
+    gap: 1px;
+  }
+  #tools #modeActions button {
+    width: 30px;
+    height: 32px;
+  }
+  .preferences .setting:has(button.outline) {
+    flex-wrap: wrap;
+  }
+  .preferences .setting:has(button.outline) > div {
+    flex: 1 1 180px;
+  }
+  .total span {
+    font-size: 13px;
+  }
+  .miniMeter > div:first-child,
+  .total > div:first-child {
+    gap: 3px;
+  }
+  .total small {
+    font-size: 11.75px;
+  }
+}
+@media (max-width: 405px) {
+  #nav button {
+    font-size: 12px;
+  }
+  #bar #nav {
+    gap: 10px;
+  }
+  #tools #modeActions button {
+    width: 27px;
+  }
+  .themeCaption small {
+    display: none;
+  }
+  .totalLabel small {
+    font-size: 12px;
+  }
+}
+
+@media (min-width: 741px) {
+  :root body .accounts .account.cols {
+    height: clamp(57px, calc(10vh - 21px), 68px);
+  }
+  :root {
+    --hero: clamp(166px, calc(26vh - 8px), 242px);
+  }
+}
+@media (min-width: 741px) and (max-height: 850px) {
+  .combined {
+    padding: 10px 0;
+  }
+  .totalTrack {
+    margin: 5px 0 3px;
+  }
+}
+@media (max-width: 740px) {
+  body .preferences .sections {
+    display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .preferences .sections button {
+    padding: 5px 6px;
+  }
+}
+
+@media (max-height: 410px) {
+  #page:has(> .combined) {
+    display: flex;
+    flex-direction: column;
+  }
+  #page > .combined {
+    order: 2;
+  }
+}
+
+@media (max-width: 740px) and (min-height: 710px) and (max-height: 934px) {
+  :root body .accounts .account.cols {
+    height: clamp(88px, 11.8vh, 100px);
+  }
+  .combined {
+    padding-block: 9px;
+    gap: 5px 14px;
+  }
+}
+
+@media(max-width:405px){
+ :root:not(.mini) main{padding-inline:16px}
+ .combined .total small{font-size:12px}
+}

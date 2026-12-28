@@ -124,7 +124,8 @@ function sockets(server, { upstream, isAllowed, choose, mark, rejectAccount, onU
       pending = 0,
       ended = false,
       serial = Promise.resolve();
-    const accepted = [];
+    const accepted = [],
+      running = [];
     let updates = Promise.resolve(),
       needsContext = false;
     const send = (to, data, binary) => {
@@ -136,6 +137,7 @@ function sockets(server, { upstream, isAllowed, choose, mark, rejectAccount, onU
     function close() {
       if (ended) return;
       ended = true;
+      for (const finish of running.splice(0)) finish?.();
       for (const s of [peer, current.socket]) {
         if (s.readyState === WS.OPEN) s.close(1000);
         else if (s.readyState === WS.CONNECTING) s.terminate();
@@ -151,7 +153,7 @@ function sockets(server, { upstream, isAllowed, choose, mark, rejectAccount, onU
             const msg = frame(data);
             if (msg.type === "response.created" && accepted.length) {
               const generated = accepted.shift();
-              if (generated) mark(session);
+              running.push(generated ? mark(session) : null);
             }
             if (
               [
@@ -164,8 +166,9 @@ function sockets(server, { upstream, isAllowed, choose, mark, rejectAccount, onU
             ) {
               if (accepted.length === active && accepted.length) {
                 const generated = accepted.shift();
-                if (generated && msg.type === "response.completed") mark(session);
+                if (generated && msg.type === "response.completed") mark(session)();
               }
+              running.shift()?.();
               active = Math.max(0, active - 1);
             }
             const usage =

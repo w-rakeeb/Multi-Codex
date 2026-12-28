@@ -1,7 +1,7 @@
 "use strict";
 const fs = require("node:fs"),
   path = require("node:path");
-const { root, observer, shared, reports } = require("./Paths.cjs");
+const { root, reports } = require("./Paths.cjs");
 const storage = require("./Storage.cjs");
 const { current: lastUsed, roster, rosterFile } = storage;
 const threshold = require("./Threshold.cjs");
@@ -11,12 +11,19 @@ const { limits, row, fresh, canPin, series: makeSeries } = require("./Snapshot.c
 const { refresh } = require("./Usage.cjs");
 async function main(op, num) {
   // Network probes run independently of this serialized local command stream.
+  if (op === "live" || op === "checked") {
+    try {
+      await require("./Connection.cjs").upgradeWhenIdle();
+    } catch {
+      /* Surface connectivity through route() below. */
+    }
+  }
   const checked = op === "checked";
   if (checked) op = "refresh";
   let message = "";
   const order = require("./Order.cjs"),
     night = require("./Night.cjs");
-  if (observer) return monitor(op);
+
   async function restoreAuto() {
     if ((await threshold.read()) === 0) await threshold.set(5);
     const prior = await limits();
@@ -38,12 +45,7 @@ async function main(op, num) {
   if (op === "dashboard") return night.dashboard();
   if (!fs.existsSync(rosterFile) && ["status", "refresh", "live"].includes(op))
     return { route: await route(), threshold: 5, pin: -1, routed: -1, rows: [] };
-  if (op === "import") {
-    const accurate = await require("./Import.cjs").importProfiles(num);
-    message = accurate
-      ? "Order and sign-ins imported. Choose Reconnect when ready."
-      : "Sign-ins imported. Review your order and threshold before connecting.";
-  } else if (op === "forgetProfile") {
+  if (op === "forgetProfile") {
     const current = roster();
     const index = current.accounts.findIndex((a) => a.ref === num);
     if (index < 0 || !storage.isRef(num)) throw Error("Workspace changed. Refresh before removing.");
@@ -80,7 +82,6 @@ async function main(op, num) {
     message = "Workspace removed from Multi Codex.";
   } else if (op === "added") {
     await threshold.seed();
-    await refresh();
   } else if (op === "order") {
     await order.configure(num, await limits());
     message = "Workspace order saved.";
@@ -180,7 +181,7 @@ async function main(op, num) {
       r.valid = false;
       r.ready = false;
     }
-  if (!failed && link === "Connected" && !["forgetProfile", "import"].includes(op)) {
+  if (!failed && link === "Connected" && !["forgetProfile"].includes(op)) {
     if (
       await order.reconcile(
         data,
@@ -239,7 +240,6 @@ async function answer(op, num, stream = false) {
     // The renderer's edit stream and router make policy transitions under
     // the same lock, preventing a delayed automatic choice undoing Use now.
     const serialized =
-      !observer &&
       fs.existsSync(rosterFile) &&
       [
         "threshold",
@@ -264,7 +264,7 @@ async function answer(op, num, stream = false) {
     return {
       error: /^[A-Z][a-zA-Z .,!?-]+$/.test(e.message)
         ? e.message
-        : "Manager unavailable. Check your installation and retry.",
+        : "Multi Codex unavailable. Check your installation and retry.",
     };
   }
 }
@@ -302,34 +302,43 @@ function json(file, fallback) {
     throw e;
   }
 }
-// In companion mode the CLI isn't run, even for a status read.
-async function monitor(op) {
-  if (!["status", "refresh", "dashboard"].includes(op))
-    throw Error("Exit the classic switcher before taking control.");
-  const latest = json(path.join(reports, "observations.json"), {}).samples?.at(-1);
-  const pin = json(path.join(shared, "Profiles", "openai-codex-accounts.json"), {}).pinnedAccountIndex;
-  return {
-    route: await route(),
-    routed: latest?.routed ?? -1,
-    pin: pin ?? -1,
-    threshold: latest?.threshold ?? 5,
-    rows: latest?.rows ?? [],
-    failed: !!latest?.failed,
-  };
-}
 function enrich(result, op, stream) {
-  const names = shared
-    ? json(path.join(shared, "Names.json"), [])
-    : roster().accounts.map((a) => a.name || "");
-  const { requests = 0, sockets = 0 } = observer ? {} : storage.read(storage.statusFile, {});
-  const base = { ...result, observer, shared: !!shared, names, engine: { requests, sockets } };
-  if (op === "live" && !observer) return { ...base, live: true };
-  if (stream && !["status", "refresh", "checked", "added", "import", "forgetProfile"].includes(op))
+  const names = roster().accounts.map((a) => a.name || "");
+  const {
+    requests = 0,
+    sockets = 0,
+    activeRefs,
+    port,
+    rotations = 0,
+    active = 0,
+    started,
+    usedAt,
+  } = storage.read(storage.statusFile, {});
+  const base = {
+    ...result,
+    names,
+    engine:
+      result.route === "Connected"
+        ? {
+            requests,
+            sockets,
+            rotations,
+            port,
+            active: Array.isArray(activeRefs) ? activeRefs.length : active,
+            activeRefs,
+            pendingUpdate: !Array.isArray(activeRefs),
+            started,
+            usedAt,
+          }
+        : {},
+  };
+  if (op === "live") return { ...base, live: true };
+  if (stream && !["status", "refresh", "checked", "added", "forgetProfile"].includes(op))
     return { ...base, partial: true };
   const history = json(path.join(reports, "observations.json"), { samples: [], events: [] });
   const dash = require("./Night.cjs").dashboard(history, result.rows);
   const events = (history.events || []).slice(-300).map(({ t, kind, msg }) => ({ t, kind, msg }));
-  const initial = !stream || ["status", "added", "import", "forgetProfile"].includes(op);
+  const initial = !stream || ["status", "added", "forgetProfile"].includes(op);
   const series = initial ? makeSeries(history.samples || [], result.rows || []) : undefined;
   return {
     ...base,

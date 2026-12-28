@@ -14,7 +14,6 @@ const profiles = path.join(dir, "Profiles");
 for (const p of [home, profiles, path.join(dir, "GUI"), path.join(dir, "Reports")]) fs.mkdirSync(p);
 Object.assign(process.env, {
   RELAY_DATA: dir,
-  RELAY_MANAGER: "",
   RELAY_VIEW: "0",
   USERPROFILE: home,
   CODEX_HOME: path.join(profiles, "Codex"),

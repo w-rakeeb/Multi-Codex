@@ -28,7 +28,6 @@ Object.assign(process.env, {
   APPDATA: dir,
   LOCALAPPDATA: dir,
   RELAY_DATA: dir,
-  RELAY_MANAGER: "",
   RELAY_VIEW: "0",
   CODEX_HOME: path.join(profiles, "Codex"),
 });

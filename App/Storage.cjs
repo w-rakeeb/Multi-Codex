@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomBytes } = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
-const { profiles, observer } = require("./Paths.cjs");
+const { profiles } = require("./Paths.cjs");
 
 const rosterFile = path.join(profiles, "workspaces.json");
 const quotaFile = path.join(profiles, "allowances.json");
@@ -21,7 +21,6 @@ function read(file, fallback) {
   }
 }
 function atomic(file, text) {
-  if (observer) throw Error("This folder is read only.");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = file + "." + newRef() + ".part";
   try {
@@ -35,7 +34,6 @@ const write = (file, obj) => atomic(file, JSON.stringify(obj));
 // Short, cross-process transactions shared by the host worker, probe and router.
 // Reap an interrupted writer only after the owner process has actually exited.
 async function locked(file, fn, timeout = 12000) {
-  if (observer) throw Error("This folder is read only.");
   const lock = file + ".lock";
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const start = Date.now();

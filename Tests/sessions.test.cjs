@@ -9,7 +9,7 @@ const { setTimeout: wait } = require("node:timers/promises");
 const base = path.join(__dirname, "../build");
 fs.mkdirSync(base, { recursive: true });
 const dir = fs.mkdtempSync(path.join(base, "sessions-"));
-Object.assign(process.env, { USERPROFILE: dir, HOME: dir, APPDATA: dir, RELAY_DATA: dir, RELAY_MANAGER: "" });
+Object.assign(process.env, { USERPROFILE: dir, HOME: dir, APPDATA: dir, RELAY_DATA: dir });
 const s = require("../App/Storage.cjs");
 const v = require("../App/Vault.cjs"),
   { login } = require("../App/Signin.cjs"),

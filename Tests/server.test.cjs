@@ -10,7 +10,7 @@ const WS = require("../App/node_modules/ws");
 const base = path.join(__dirname, "../build");
 fs.mkdirSync(base, { recursive: true });
 const dir = fs.mkdtempSync(path.join(base, "router-"));
-Object.assign(process.env, { HOME: dir, USERPROFILE: dir, APPDATA: dir, RELAY_DATA: dir, RELAY_MANAGER: "" });
+Object.assign(process.env, { HOME: dir, USERPROFILE: dir, APPDATA: dir, RELAY_DATA: dir });
 const s = require("../App/Storage.cjs"),
   rules = require("../App/Policy.cjs"),
   usage = require("../App/Usage.cjs");
@@ -115,6 +115,7 @@ test.before(async () => {
       if (binary) return ws.send(data);
       const msg = JSON.parse(data);
       calls.push({ account: key, body: msg });
+      if (msg.testHold) return ws.send(JSON.stringify({ type: "response.created" }));
       if (msg.quota != null)
         ws.send(
           JSON.stringify({
@@ -343,4 +344,29 @@ test("reset recovery waits for all individual limits and discards an old wait on
   assert.equal(decide(wait, [{ ...row, short: 99 }, other], 5, now).pick, "a");
   assert.equal(decide(wait, [{ ...row, floor5: 45 }, other], 5, now).pick, undefined);
   assert.equal(decide(null, [row, { ...other, short: 6 }], 5, now).wait, undefined);
+});
+
+test("WebSocket activity ends on completion and disconnect, including parallel turns", async () => {
+  const peers = [];
+  try {
+    for (let i = 0; i < 2; i++) {
+      const peer = new WS(url.replace("http:", "ws:") + "/responses", { headers });
+      peers.push(peer);
+      await once(peer, "open");
+      peer.send(JSON.stringify({ type: "response.create", testHold: true }));
+      await once(peer, "message");
+      assert.equal(s.read(s.statusFile).activeRefs.length, i + 1);
+    }
+    assert.deepEqual(s.read(s.statusFile).activeRefs, [list[0].ref, list[0].ref]);
+    for (const peer of hub.clients) peer.send(JSON.stringify({ type: "response.completed" }));
+    for (let i = 0; i < 60 && s.read(s.statusFile).activeRefs.length; i++) await wait(10);
+    assert.deepEqual(s.read(s.statusFile).activeRefs, []);
+    peers[0].send(JSON.stringify({ type: "response.create", testHold: true }));
+    await once(peers[0], "message");
+    assert.equal(s.read(s.statusFile).activeRefs.length, 1);
+  } finally {
+    for (const peer of peers) peer.terminate();
+  }
+  for (let i = 0; i < 60 && s.read(s.statusFile).activeRefs.length; i++) await wait(10);
+  assert.deepEqual(s.read(s.statusFile).activeRefs, []);
 });
