@@ -3,6 +3,18 @@ function companion() {
   return `<div class="note">${icon("eye")}<span>Live view reads the classic manager. Shared routing stays under its control.</span>${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`;
 }
 const lines = (s) => `<div class="copy">${esc(s)}</div>`;
+const symbols = {
+  status: "radio",
+  failure: "circle-alert",
+  reset: "rotate-ccw",
+  recovery: "circle-check",
+  switch: "shuffle",
+  limit: "clock-3",
+  report: "file-text",
+};
+function eventRow(x) {
+  return `<div class="log"><time>${date(x.t)} · ${when(x.t)}</time><span class="${x.kind === "failure" ? "low" : "muted"}">${icon(symbols[x.kind] || "activity")}</span><span>${esc(x.msg).replace(/#(\d+)/g, (m, n) => esc(label(+n - 1)))}</span></div>`;
+}
 function activity() {
   const log = d.history
     .filter(
@@ -13,25 +25,40 @@ function activity() {
         (filter === "Resets" && ["reset", "recovery"].includes(x.kind)),
     )
     .reverse();
-  const symbols = {
-    status: "radio",
-    failure: "circle-alert",
-    reset: "rotate-ccw",
-    recovery: "circle-check",
-    switch: "shuffle",
-    limit: "clock-3",
-    report: "file-text",
-  };
   return (
-    `<div class="titleline toolbar"><div class="tabs">${["All", "Switches", "Resets", "Issues"].map((v) => btn("filter:" + v, v, "", filter === v ? "on" : "")).join("")}</div>${grow}<small>${log.length} events</small></div>` +
-    (log.length
-      ? log
-          .map(
-            (x) =>
-              `<div class="log"><time>${date(x.t)} · ${when(x.t)}</time><span class="${x.kind === "failure" ? "low" : "muted"}">${icon(symbols[x.kind] || "activity")}</span><span>${esc(x.msg).replace(/#(\d+)/g, (m, n) => esc(label(+n - 1)))}</span></div>`,
-          )
-          .join("")
-      : '<div class="empty">No events in this view.</div>')
+    `<div class="titleline toolbar"><div class="tabs">${["All", "Switches", "Resets", "Issues"].map((v) => btn("filter:" + v, v, "", filter === v ? "on" : "")).join("")}</div>${grow}<small>${log.length} ${log.length === 1 ? "event" : "events"}</small></div>` +
+    (log.length ? log.map(eventRow).join("") : '<div class="empty">No events in this view.</div>')
+  );
+}
+function overviewExtras() {
+  const now = Date.now();
+  const times = group()
+    .flatMap((r) => ["short", "week"].map((k) => ({ r, k, t: r[k + "Reset"] })))
+    .filter(({ r, k, t }) => r.valid && !r.disabled && Number.isFinite(t) && t > now && r[k] >= 0)
+    .sort((a, b) => a.t - b.t)
+    .slice(0, 5);
+  const upcoming = times
+    .map(({ r, k, t }) => {
+      const weekly = k === "week";
+      return `<button class="upcoming" data-op="details:${r.id}" title="${esc(label(r.id))} · ${esc(absolute.format(t))}">
+      <time>${when(t)}<small>${date(t)}</small></time>
+      <span class="resetName">${portrait(r.id)}<b>${esc(label(r.id))}</b></span>
+      <span class="windowKey"><i class="lineKey ${weekly ? "k1" : "k0"}"></i>${weekly ? "Weekly" : "5-hour"}</span>
+      <span class="balance">${pct(r[k])} left</span>
+      ${textTime(t)}${icon("right")}</button>`;
+    })
+    .join("");
+  const recent = d.history
+    .filter((x) => ["switch", "reset", "recovery", "failure", "limit"].includes(x.kind))
+    .slice(-5)
+    .reverse();
+  return (
+    (upcoming
+      ? `<section class="agenda"><div class="titleline"><h2>Upcoming resets</h2>${grow}<small>Local time</small></div>${upcoming}</section>`
+      : "") +
+    (recent.length
+      ? `<section class="recent"><div class="titleline"><h2>Recent activity</h2>${grow}${btn("nav:activity", "View all", "arrow-right", "link")}</div>${recent.map(eventRow).join("")}</section>`
+      : "")
   );
 }
 function reports() {
@@ -111,7 +138,7 @@ function nightPage() {
           "Router recovery",
           meta.watch
             ? "The classic manager owns the router. Codex Multi only monitors this connection."
-            : "After two offline checks, restart a verified stopped router on its original port. Never interrupt a running router.",
+            : "After two offline checks, restart the router on its original port only if it has stopped.",
           chip(
             meta.watch ? "Monitoring" : night && prefs.RefreshSeconds ? "Armed" : "Standby",
             "shield-check",
@@ -119,7 +146,7 @@ function nightPage() {
           ),
         ) +
         setting(
-          "Next refresh",
+          "Refresh interval",
           prefs.RefreshSeconds
             ? "Usage checks keep running in the tray."
             : "Switch to automatic refresh for unattended monitoring.",
@@ -167,14 +194,14 @@ function connection() {
                     : "Codex Multi can now change the shared router and its workspace policies.",
                 btn(
                   meta.watch ? "control" : "observe",
-                  meta.watch ? "Take control" : "Use live view",
+                  meta.watch ? "Take control" : "Switch to read-only",
                   meta.watch ? "power" : "eye",
                   "outline",
                 ),
               )
             : "") +
           setting(
-            "Workspace sign-in",
+            "Add a workspace",
             "Use the browser to authorize a Codex workspace.",
             btn("signin", "Add workspace", "plus", "outline"),
           ),
@@ -190,12 +217,12 @@ function connection() {
         ) +
           setting(
             "Reconnect",
-            "Bind the local router to the desktop app.",
+            "Connect the desktop app to the local router.",
             btn("reconnect", "Reconnect", "unplug", "outline", "", d.route === "Connected"),
           ) +
           setting(
             "Repair connection",
-            "Rebuild a broken desktop binding.",
+            "Restore the link between Codex and the router.",
             btn("repair", "Repair", "rotate-ccw", "outline"),
           ) +
           setting(
@@ -212,16 +239,23 @@ function settings() {
     block(
       "Appearance",
       `<div class="swatches">${["Graphite", "Midnight", "Forest", "Paper"].map((v) => btn("theme:" + v, `<div class="sample" data-theme="${v}"><i></i><div><b></b><b></b><b></b></div></div>${v}`, "", prefs.Theme === v ? "on" : "")).join("")}</div>` +
-        panel(pref("Motion", "Interface animations", "Respects reduced motion in Windows.")),
+        panel(
+          pref("Motion", "Interface animations", "Follows your Windows motion preference.") +
+            setting(
+              "Window size",
+              "Reopens on the last display at the size you chose. Press Ctrl + 0 to reset and center it.",
+              btn("resetSize", "Reset size", "monitor", "outline"),
+            ),
+        ),
     ) +
     block(
-      "Usage and alerts",
+      "Refresh and notifications",
       panel(
         (meta.watch
           ? ""
           : pref("Live", "Live updates", "Show local router and usage changes between full checks.")) +
           setting(
-            "Full refresh interval",
+            "Refresh interval",
             meta.watch
               ? "How often Codex Multi reads the latest classic snapshot."
               : "Check all saved workspaces for updated limits and resets.",
@@ -232,7 +266,7 @@ function settings() {
             "Discord notifications",
             meta.watch
               ? "Requires control of the router to send events."
-              : "Send usage events to a private webhook. No workspace names or prompts.",
+              : "Send usage events to a private webhook. Alerts omit workspace names and prompts.",
             btn("discord", meta.discord ? "Manage" : "Set up", "bell", "outline"),
           ),
       ),
@@ -242,7 +276,7 @@ function settings() {
       panel(
         pref(
           "Background",
-          "Keep running when closed",
+          "Keep running after closing the window",
           "Right-click the tray icon and choose Exit Codex Multi to quit.",
         ) +
           pref("Tray", "Minimize to the system tray") +
@@ -334,7 +368,7 @@ function routing() {
         setting(
           "Automatic switching",
           auto()
-            ? "Use an eligible workspace on each new request."
+            ? "Keep using the current workspace until it reaches a limit or becomes unavailable."
             : "Pinned to " + esc(label(d.pin)) + ". Resume Auto to allow failover.",
           toggle("automatic", "Automatic switching", auto()),
         ) +
@@ -346,7 +380,7 @@ function routing() {
           pref(
             "PreferReset",
             "Prefer newly reset accounts",
-            "Prioritize a recovered account only after every included account has run out.",
+            "Use the first workspace to recover after all included workspaces have reached their limits.",
           ) +
           (prefNow
             ? setting(
@@ -363,8 +397,8 @@ function routing() {
     "</div>" +
     '<p class="seqIntro">' +
     (inOrder()
-      ? "Auto follows this list. An earlier account resetting won’t interrupt one with allowance left."
-      : "All included accounts have equal priority. Moving a row turns on ordered switching.") +
+      ? "Auto follows this order. A reset elsewhere won’t interrupt the current workspace."
+      : "Auto chooses among equally ranked workspaces. Move a row to set a fixed order.") +
     "</p>" +
     (order
       ? '<div class="sequence seqHead"><span>Order</span><span>Workspace</span><span>Status</span><span>Move</span><span>Auto</span></div><div class="roster">' +
@@ -394,9 +428,13 @@ function screen() {
   }
   const sections = ["settings", "routing", "night", "connection", "updates"];
   return (
-    '<div class="preferences"><div class="sections"><h1>Settings</h1>' +
-    sections.map((k) => btn("nav:" + k, nav[k][0], nav[k][1], k === page ? "on" : "")).join("") +
-    '</div><div class="settingsBody">' +
+    '<div class="preferences"><nav class="sections" aria-label="Settings"><h1>Settings</h1>' +
+    sections
+      .map((k) =>
+        btn("nav:" + k, "<span>" + nav[k][0] + "</span>", nav[k][1], k === page ? "on" : "", nav[k][0]),
+      )
+      .join("") +
+    '</nav><div class="settingsBody">' +
     { settings, routing, night: nightPage, connection, updates }[page]() +
     "</div></div>"
   );

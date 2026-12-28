@@ -25,7 +25,22 @@ Quit Relay from the tray and back up **Data**. Extract the files from the **Code
 
 Choose **Settings → Connection → Open folder** and select your trusted manager directory containing Profiles and Reports. Codex Multi opens a read-only live view of existing readings. The classic manager must have recorded at least one refresh. Codex Multi does not import your saved sign-ins into a second store.
 
-To control the same profiles, exit the classic app using its tray menu and choose **Settings → Connection → Take control**. Changes to routing and thresholds now affect those shared profiles. Keep only one manager in control, including at sign-in. Returning to live view does not undo changes you made. Disconnecting the folder only changes the selected source.
+To control the same profiles, exit the classic app using its tray menu and choose **Settings → Connection → Take control**. Changes to routing and thresholds now affect those shared profiles. Keep only one manager in control, including at sign-in. **Switch to read-only** stops further edits and preserves the current routing settings. Disconnecting the folder only changes the selected source.
+
+## Resize and arrange the window
+
+Drag any edge or corner to resize. Double-click the empty part of the title bar to maximize or restore. Codex Multi remembers the display, position, size and maximized state. If that display disappears, the saved window fits the available work area.
+
+- **Ctrl + 0** or **Settings → General → Reset size** centers the window on the current display and returns to the default size.
+- The minimum window is **376 × 278** at 100% display scaling. Narrow layouts put both allowance meters below each name. Short layouts move the graph behind a chart button. Scroll for additional workspaces.
+- Tall windows show upcoming resets in local time and recent activity when space permits. Click a reset to inspect that workspace. A reset time is an estimate. Auto waits for confirmed allowance before selecting a recovered workspace.
+
+<details>
+<summary>Compact window in Midnight</summary>
+
+![Compact workspace list with five accounts and a chart](Media/Compact.png)
+
+</details>
 
 ## Choose a workspace
 
@@ -53,16 +68,16 @@ The router makes a decision on each **new request**. It cannot transfer an in-fl
 
 ## Live usage and background operation
 
-- **Live** watches local router and usage changes about once a second. **Settings → General → Full refresh interval** controls separate checks of every workspace, including idle accounts. The countdown beside Refresh shows when the next check is due. Manual refresh and local live updates work independently.
+- **Live** watches local router and usage changes about once a second. **Settings → General → Refresh interval** controls separate checks of every workspace, including idle accounts. The countdown beside Refresh shows when the next check is due. Manual refresh and local live updates work independently.
 - Click a workspace name or expand the chart to inspect exact reset times and 1, 6 or 24 hours of usage. Both series use the time each reading was observed. A solid line tracks the five-hour allowance. A dashed line tracks the weekly allowance. Gaps indicate missing data. Hover or focus the chart and press the arrow keys to inspect readings.
 - **Activity** and **Reports** summarize sampled usage. A gap in monitoring can miss a switch. Estimates require five minutes of measured changes. Usage is measured in percentage points.
 - The local router runs independently. **Keep Codex Multi open or in the tray** for live updates, background quota checks, temporary priority cleanup, reset preference, alerts and reporting. To quit, right-click the tray icon and choose **Exit Codex Multi**.
 - **Settings → Overnight** can keep Windows awake from 10 PM to 8 AM local time. With automatic refresh and control enabled, the app watches for a stopped router and writes a local morning report. Keep Codex open for local scheduled work. Scheduling and linked services may still depend on the signed-in account.
-- Choose Graphite, Midnight, Forest or Paper in **Settings**. **Ctrl + ,** opens settings. **F5** refreshes the workspaces. **Escape** closes menus and dialogs. Windows reduced-motion preferences take precedence.
+- Choose Graphite, Midnight, Forest or Paper in **Settings**. **Ctrl + ,** opens settings. **F5** refreshes the workspaces. **Escape** closes menus or dialogs and returns to Overview from a secondary page. Windows reduced-motion preferences take precedence.
 
 ## Local storage and network access
 
-Codex Multi stores settings, usage snapshots, embedded browser files and its own profile store in **Data** beside the executable. Treat that folder as private. The manager may contain credential material. Do not upload Data, report files, authentication URLs or webhook URLs in issues.
+Codex Multi stores settings, usage snapshots, embedded browser files and its own profile store in **Data** beside the executable. The saved window geometry lives in **Data/GUI/window.json**. Treat the entire Data folder as private. The manager may contain credential material. Do not upload Data, report files, authentication URLs or webhook URLs in issues.
 
 The local engine uses [codex-multi-auth](https://github.com/ndycode/codex-multi-auth) to access configured accounts and run its loopback router. Desktop binding changes the Codex configuration and creates a router startup entry. Use direct mode before removing a bound installation. The app reads local scheduler metadata for status summaries. GitHub update checks are on demand. Optional Discord alerts use a webhook protected by Windows for the current user. Codex Multi sends event summaries using profile numbers. No webhook is configured by default.
 
@@ -80,6 +95,8 @@ To run the optional interface checks, use a local Edge installation or set BROWS
 
 ~~~powershell
 npm install --prefix Tests --ignore-scripts --no-save --no-package-lock playwright-core@1.66.1
+node Tests/interface.cjs
+$env:DPI = '1.5'
 node Tests/interface.cjs
 ~~~
 

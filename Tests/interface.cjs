@@ -113,7 +113,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "4.0.0",
+  version: "4.1.0",
   discord: false,
   classic: false,
   watch: false,
@@ -171,7 +171,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "4.0.0", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "4.1.0", notes: "Release tested" });
           },
         };
       },
@@ -292,21 +292,79 @@ const meta = {
     await click("toggle:Motion");
     await click("nav:home");
     assert.equal(await p.locator("html").getAttribute("data-motion"), "off");
+    const withinFrame = async () => {
+      const overflow = await p.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        const nodes = [
+          ...document.querySelectorAll(
+            "#bar, #controls button, #nav button, #tools, .toolbar, .chart, #foot, #warning, .cols .rowActions, .sequence, .preferences, .setting, .meter, .detailHead, .titleline, .upcoming, dialog, #pop",
+          ),
+        ];
+        const out = nodes
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width && (r.left < -1 || r.right > innerWidth + 1);
+          })
+          .map((n) => n.dataset.op || n.id || n.className);
+        if (document.querySelector("main").scrollWidth > innerWidth + 1) out.push("main");
+        return out;
+      });
+      assert.deepStrictEqual(overflow, [], JSON.stringify({ size: p.viewportSize(), overflow }));
+    };
     for (const [width, height] of [
+      [360, 262],
+      [375, 667],
+      [405, 820],
+      [480, 820],
+      [521, 760],
+      [635, 789],
+      [636, 790],
+      [740, 790],
+      [741, 596],
       [780, 525],
       [1024, 768],
       [1220, 814],
       [1600, 930],
+      [2544, 1376],
+      [1064, 1856],
     ]) {
       await p.setViewportSize({ width, height });
-      assert(
-        await p.evaluate(() =>
-          [
-            ...document.querySelectorAll(".cols .rowActions,.chart,.toolbar,.tableHead,#tools,#controls"),
-          ].every((n) => n.getBoundingClientRect().right <= innerWidth + 1),
-        ),
-      );
+      await withinFrame();
+      if (width === 480 || width === 740 || width === 1220)
+        assert(
+          await p.evaluate(
+            () =>
+              document.querySelector("main").clientHeight >= document.querySelector("main").scrollHeight - 1,
+          ),
+        );
+      if (width === 360 || width === 780) {
+        assert(await p.locator(".chartAccess").isVisible());
+        await p.locator(".chartAccess").click();
+        assert(await p.locator("#detail .plot").isVisible());
+        await withinFrame();
+        await p.keyboard.press("Escape");
+      }
     }
+    await p.locator(".upcoming").first().waitFor();
+    assert.equal(await p.locator(".upcoming").first().getAttribute("data-op"), "details:3");
+    await p.locator(".upcoming").first().click();
+    assert.equal(await p.locator("#dialogTitle").innerText(), "Atlas Team");
+    await click("dismiss");
+    await p.keyboard.press("Control+0");
+    assert(await action("resetSize"));
+    await p.evaluate(() => receiveQA({ type: "frame", maximized: true }));
+    assert.equal(await p.locator("[data-op=max]").getAttribute("title"), "Restore window");
+    await p.evaluate(() => receiveQA({ type: "frame", maximized: false }));
+    assert.equal(await p.locator("[data-op=max]").getAttribute("title"), "Maximize");
+    await p.setViewportSize({ width: 360, height: 538 });
+    await click("ordering");
+    await withinFrame();
+    await p.keyboard.press("Escape");
+    await click("nav:settings");
+    await withinFrame();
+    await click("resetSize");
+    await p.keyboard.press("Escape");
+    assert(await p.locator(".master").isVisible());
     await click("nav:settings");
     await click("nav:routing");
     await click("shift:2:up");
@@ -316,12 +374,47 @@ const meta = {
     );
     await click("toggle:seat1");
     assert.equal(await p.locator('[data-op="toggle:seat1"]').getAttribute("aria-checked"), "true");
-    for (const k of ["night", "connection", "updates"]) await click("nav:" + k);
+    await withinFrame();
+    for (const k of ["night", "connection", "updates"]) {
+      await click("nav:" + k);
+      await withinFrame();
+    }
     await click("updates");
     await p.getByText("You’re up to date").waitFor();
     await click("nav:reports");
+    await withinFrame();
     await click("nav:activity");
+    await withinFrame();
     await click("nav:home");
+    await click("details:2");
+    await click("rename:2");
+    await p.fill("#field", " ");
+    await p.keyboard.press("Enter");
+    assert(await p.locator("#dialog").isVisible());
+    assert.equal(await action("rename"), undefined);
+    await p.keyboard.press("F5");
+    assert(await p.locator("#field").isVisible());
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => {
+      const cached = structuredClone(fixture);
+      cached.pin = 0;
+      cached.names[0] = "A very long workspace for layout";
+      cached.route = "Disconnected";
+      cached.failed = true;
+      cached.message = "Refresh failed. The last readings are shown.";
+      receiveQA({ type: "tick", left: 600, night: true });
+      receiveQA({ type: "data", data: cached });
+    });
+    await withinFrame();
+    assert(await p.locator("#warning").isVisible());
+    await p.evaluate(() => {
+      const fresh = structuredClone(fixture);
+      fresh.rows[0].updated = Date.now() + 1;
+      receiveQA({ type: "live", data: { ...fresh, live: true, failed: false } });
+    });
+    assert(await p.locator("#warning").isHidden());
+    assert((await p.locator("#foot").innerText()).includes("Live"));
+    await withinFrame();
     await p.evaluate(() => {
       receiveQA({ type: "data", data: { ...structuredClone(fixture), rows: [], series: [], history: [] } });
     });

@@ -160,21 +160,7 @@ partial class Relay : Window
     {
         prefs = options;
         Title = "Codex Multi";
-        Background = System.Windows.Media.Brushes.Black;
-        Width = Math.Min(1220, SystemParameters.WorkArea.Width);
-        Height = Math.Min(814, SystemParameters.WorkArea.Height);
-        MinWidth = Math.Min(780, Width); MinHeight = Math.Min(525, Height);
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(0), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
-        SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; int dark = 1; DwmSetWindowAttribute(h, 20, ref dark, 4); };
-        Content = view;
-        view.DefaultBackgroundColor = prefs.Theme switch
-        {
-            "Midnight" => System.Drawing.Color.FromArgb(17, 18, 21),
-            "Paper" => System.Drawing.Color.FromArgb(248, 247, 244),
-            "Forest" => System.Drawing.Color.FromArgb(18, 25, 22),
-            _ => System.Drawing.Color.FromArgb(31, 30, 28)
-        };
+        ConfigureFrame();
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); tray.Text = "Codex Multi"; tray.Visible = true;
         var menu = tray.ContextMenuStrip = new F.ContextMenuStrip();
         menu.Items.Add("Open Codex Multi", null, (_, _) => Restore());
@@ -196,7 +182,6 @@ partial class Relay : Window
             try { await Initialize(); } catch { MessageBox.Show("Codex Multi requires the Microsoft Edge WebView2 Runtime. Verify the installation and reopen Codex Multi.", "Codex Multi"); exit = true; Close(); }
         };
     }
-    void Restore() { Show(); WindowState = WindowState.Normal; Activate(); }
     async Task Initialize()
     {
         var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Data, "Browser"));
@@ -251,13 +236,14 @@ partial class Relay : Window
         switch (op)
         {
             case "ready":
-                ready = true; OptionsChanged(); clock.Start();
+                ready = true; OptionsChanged(); PostFrame(); clock.Start();
                 await Run("status");
                 if (prefs.RefreshSeconds > 0) due = Environment.TickCount64;
                 return;
+            case "resetSize": PlaceFrame(true); return;
             case "close": Close(); return;
-            case "min": WindowState = WindowState.Minimized; return;
-            case "max": WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; return;
+            case "min": SaveFrame(); WindowState = WindowState.Minimized; return;
+            case "max": ToggleMaximized(); return;
             case "repo": Open(Repo); return;
             case "release": Open(Repo + "/releases/latest"); return;
             case "updates": await Updates(); return;
@@ -272,7 +258,7 @@ partial class Relay : Window
                     var next = param.Deserialize<Options>(Json)!;
                     if (!new[] { 15, 30, 60, 120, 300, 600, 0 }.Contains(next.RefreshSeconds) || !new[] { "Graphite", "Midnight", "Forest", "Paper" }.Contains(next.Theme)) return;
                     bool reset = prefs.RefreshSeconds != next.RefreshSeconds;
-                    prefs.Live = next.Live; prefs.Theme = next.Theme; prefs.Motion = next.Motion; prefs.Overnight = next.Overnight; prefs.Alerts = next.Alerts; prefs.Tray = next.Tray; prefs.Background = next.Background; prefs.StartMinimized = next.StartMinimized; prefs.PreferReset = next.PreferReset; prefs.RefreshSeconds = next.RefreshSeconds;
+                    prefs.Live = next.Live; prefs.Theme = next.Theme; SetFrameTheme(); prefs.Motion = next.Motion; prefs.Overnight = next.Overnight; prefs.Alerts = next.Alerts; prefs.Tray = next.Tray; prefs.Background = next.Background; prefs.StartMinimized = next.StartMinimized; prefs.PreferReset = next.PreferReset; prefs.RefreshSeconds = next.RefreshSeconds;
                     Save(prefs); if (reset) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L; OptionsChanged(); return;
                 }
             case "startup":

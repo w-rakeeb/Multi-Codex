@@ -6,8 +6,8 @@ const $ = (s) => document.querySelector(s),
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
     );
 const icon = (k) => (k ? `<svg class="ico" aria-hidden="true"><use href="#i-${k}"/></svg>` : "");
-const btn = (op, text, ico = "", cl = "", title = "", disabled = false) =>
-  `<button data-op="${op}" class="${cl}" ${title ? 'title="' + esc(title) + '" aria-label="' + esc(title) + '"' : ""} ${disabled ? "disabled" : ""}>${icon(ico)}${text}</button>`;
+const btn = (op, text, ico = "", cl = "", title = "", disabled = false, accessibleName = title) =>
+  `<button data-op="${op}" class="${cl}" ${title ? 'title="' + esc(title) + '" aria-label="' + esc(accessibleName) + '"' : ""} ${disabled ? "disabled" : ""}>${icon(ico)}${text}</button>`;
 const ib = (op, ico, title) => btn(op, "", ico, "icon", title);
 const post = (op, val) => window.chrome.webview.postMessage({ op, val });
 
@@ -45,11 +45,12 @@ let meta = {},
   lastMessage = "",
   pending = null;
 const grow = '<span class="grow"></span>';
-const when = (n) =>
-  new Date(n).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-const date = (n) => new Date(n).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const clockFormatter = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const dateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const when = (n) => clockFormatter.format(n);
+const date = (n) => dateFormatter.format(n);
 const label = (id) => prefs.Names?.[id] || d?.names?.[id] || "Workspace " + (id + 1);
-const pct = (n) => (n < 0 ? "—" : Math.round(n) + "%");
+const pct = (n) => (!Number.isFinite(n) || n < 0 ? "—" : Math.round(Math.min(100, n)) + "%");
 const peak = (r) =>
   (r.short >= 0 && r.short <= (r.floor5 ?? d.threshold)) ||
   (r.week >= 0 && r.week <= (r.floor7 ?? d.threshold));
@@ -57,13 +58,16 @@ const ready = (r) => r.ready && r.valid && !peak(r) && !r.excluded && !r.disable
 const auto = () => d.pin < 0;
 
 function duration(t) {
-  if (!t) return "No reset time";
+  if (!t) return "Reset unknown";
   let n = Math.ceil((t - Date.now()) / 1000);
-  if (n <= 0) return "Refresh due";
+  if (n <= 0) return "Awaiting reset";
   const day = Math.floor(n / 86400),
     h = Math.floor(n / 3600) % 24,
     m = Math.floor(n / 60) % 60;
-  return "Resets in " + (day ? day + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m " + (n % 60) + "s");
+  return (
+    "Resets in " +
+    (day ? day + "d " + h + "h" : h ? h + "h " + m + "m" : m ? m + "m " + (n % 60) + "s" : n + "s")
+  );
 }
 function toast(msg) {
   const el = dialog.open ? $("#dialogStatus") : $("#notice");
@@ -93,7 +97,7 @@ const panel = (body) => '<div class="panel">' + body + "</div>";
 const block = (title, body) => `<section class="block"><h2>${title}</h2>${body}</section>`;
 const chip = (text, ico, cl = "") => `<span class="status ${cl}">${icon(ico)}${text}</span>`;
 function empty() {
-  return `<section class="empty">${icon("layers")}<h2>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h2><p>${meta.watch ? "Refresh the classic manager to populate your workspace list." : "Sign in with Codex or connect an existing manager folder."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Open manager folder", "folder-open", "outline")}</div></section>`;
+  return `<section class="empty">${icon("layers")}<h1>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h1><p>${meta.watch ? "Refresh the classic manager to populate your workspace list." : "Sign in with Codex or connect an existing manager folder."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Open manager folder", "folder-open", "outline")}</div></section>`;
 }
 
 const group = () =>
@@ -117,11 +121,19 @@ const current = () => {
     group()[0]
   );
 };
-const textTime = (t) => `<span data-time="${+t || 0}">${duration(t)}</span>`;
+const absolute = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+const textTime = (t) =>
+  `<span data-time="${+t || 0}" title="${t > 0 ? esc(absolute.format(t)) : "Reset time unavailable"}">${duration(t)}</span>`;
 function person(r, marker = "") {
   return (
     portrait(r.id) +
-    `<div class="identity"><strong title="${esc(label(r.id))}">${esc(label(r.id))}</strong><small>${esc(r.plan)}${marker}</small></div>`
+    `<div class="identity"><strong title="${esc(label(r.id))}">${esc(label(r.id))}</strong><small><span class="plan">${esc(r.plan)}</span>${marker}</small></div>`
   );
 }
 function tag(r) {
@@ -140,19 +152,19 @@ function tag(r) {
   return ["", ""];
 }
 function rate(r, key) {
-  const n = r[key],
-    low = n >= 0 && n <= (key === "short" ? r.floor5 : r.floor7);
+  const n = Number.isFinite(r[key]) ? r[key] : -1,
+    low = n >= 0 && n <= ((key === "short" ? r.floor5 : r.floor7) ?? d.threshold);
   return `<div class="rate ${key} ${low ? "low" : ""}"><span><i class="lineKey ${key === "week" ? "k1" : "k0"}"></i>${key === "week" ? "Weekly" : "5-hour"}</span><strong>${n < 0 ? "—" : Math.round(n) + "<em>%</em>"}</strong>${textTime(r[key + "Reset"])}</div>`;
 }
 function meter(r, k) {
-  const v = r[k],
+  const v = Number.isFinite(r[k]) ? r[k] : -1,
     low = v >= 0 && v <= ((k === "short" ? r.floor5 : r.floor7) ?? d.threshold);
-  return `<div class="meter ${k} ${low ? "low" : ""}"><div><div class="track"><i style="transform:scaleX(${Math.max(0, Math.min(v, 100)) / 100})"></i></div><b>${pct(v)}</b></div>${textTime(r[k + "Reset"])}</div>`;
+  return `<div class="meter ${k} ${low ? "low" : ""}"><div><span class="period">${k === "short" ? "5-hour" : "Weekly"}</span><div class="track" role="meter" aria-label="${k === "short" ? "Five-hour" : "Weekly"} remaining" ${v >= 0 ? 'aria-valuenow="' + Math.min(100, v) + '"' : 'aria-valuetext="Unknown"'}><i style="transform:scaleX(${Math.max(0, Math.min(v, 100)) / 100})"></i></div><b>${pct(v)}</b></div>${textTime(r[k + "Reset"])}</div>`;
 }
 function plot(id, large = false) {
   const periods = [1, 6, 24],
     choice = large ? "zoomSpan:" : "span:";
-  return `<div class="chart"><div class="titleline"><h2>${large ? "Remaining allowance" : "Allowance history"}</h2>${grow}<div class="tabs range">${periods.map((n) => btn(choice + n, n + "h", "", n === span ? "on" : "", "Last " + n + " hours")).join("")}</div>${large ? "" : ib("expand:" + id, "expand", "Expand allowance history")}</div><div class="plot" role="group" tabindex="0" data-account="${id}" data-span="${span}" aria-label="${esc(label(id))}, remaining allowance over ${span} hours. Use arrow keys to inspect readings."><canvas aria-hidden="true"></canvas><span class="cursor" hidden></span><div class="tip" hidden></div><div class="noData" hidden>No readings in this period</div></div></div>`;
+  return `<div class="chart"><div class="titleline"><h2>${large ? "Remaining allowance" : "Allowance history"}</h2>${grow}<div class="tabs range">${periods.map((n) => btn(choice + n, n + "h", "", n === span ? "on" : "", "Last " + n + (n === 1 ? " hour" : " hours"))).join("")}</div>${large ? "" : ib("expand:" + id, "expand", "Expand allowance history")}</div><div class="plot" role="group" tabindex="0" data-account="${id}" data-span="${span}" aria-label="${esc(label(id))}, remaining allowance over ${span} hours. Use arrow keys to inspect readings."><canvas aria-hidden="true"></canvas><span class="cursor" hidden></span><div class="tip" hidden></div><div class="noData" hidden>No readings in this period</div></div></div>`;
 }
 function hero(r) {
   let mode = !connected()
@@ -171,8 +183,8 @@ function hero(r) {
                 ? "First eligible"
                 : "Available";
   return `<section class="hero">
-  <div class="summary"><button class="feature" data-op="details:${r.id}" title="View workspace details">${portrait(r.id)}<div><span>${mode}</span><h1>${esc(label(r.id))}</h1></div>${icon("right")}</button>
-  <div class="figures">${rate(r, "short")}${rate(r, "week")}</div></div>
+  <div class="summary"><button class="feature" data-op="details:${r.id}" title="View details for ${esc(label(r.id))}">${portrait(r.id)}<div><span>${mode}</span><h1>${esc(label(r.id))}</h1></div>${icon("right")}</button>
+  <div class="figures">${rate(r, "short")}${rate(r, "week")}</div>${btn("expand:" + r.id, "", "usage", "icon chartAccess", "Inspect allowance history")}</div>
   ${plot(r.id)}</section>`;
 }
 function actions(r, large = false) {
@@ -180,11 +192,15 @@ function actions(r, large = false) {
     ok = available(r) && connected(),
     pinned = d.pin === r.id;
   const title = !connected()
-    ? "Connect the router to switch"
+    ? "Connect the router to use " + name
     : !available(r)
-      ? "Requires fresh allowance above both thresholds"
+      ? r.disabled
+        ? name + " is disabled by the manager"
+        : r.valid && peak(r)
+          ? name + " is at or below a switching limit"
+          : "Refresh to check allowance for " + name
       : r.excluded
-        ? "Turn this workspace on in Auto"
+        ? "Include " + name + " in Auto to use it now"
         : !auto()
           ? "Use " + name + " now and resume Auto"
           : "Use " + name + " now and keep Auto on";
@@ -200,6 +216,7 @@ function actions(r, large = false) {
     "pinBtn " + (large ? "outline" : "icon") + (pinned ? " pinned" : ""),
     pinTitle,
     !connected() || (!ok && !pinned),
+    !ok && !pinned ? "Pin " + name + ". " + pinTitle : pinTitle,
   );
   const use =
     r.preferred && auto()
@@ -231,9 +248,14 @@ function row(r, i) {
   const seat = includeToggle(r);
   return `<div class="account cols ${isActive ? "active" : ""} ${r.excluded || r.disabled ? "off" : ""}" role="listitem" data-id="${r.id}">
   ${handle}<button class="person" data-op="details:${r.id}" aria-label="Details for ${esc(name)}">${person(r, mark)}</button>
-  ${meter(r, "short")}${meter(r, "week")}<div class="seat">${seat}</div>
+  <div class="pair">${meter(r, "short")}${meter(r, "week")}</div><div class="seat"><span class="autoLabel">Auto</span>${seat}</div>
   ${actions(r)}</div>`;
 }
+// Keep the secondary lists out of the live DOM at ordinary window sizes.
+const tall = matchMedia("(min-height: 1100px)");
+tall.addEventListener("change", () => {
+  if (d && page === "home") draw();
+});
 function home() {
   if (!d.rows.length) return empty();
   const all = group(),
@@ -250,17 +272,17 @@ function home() {
       ? `<div class="note">${icon("unplug")}${d.route === "Direct" ? "Direct mode is on." : "Router offline."}${grow}${btn("nav:connection", "Connection", "arrow-right", "link")}</div>`
       : "";
   const tools = `<div class="toolbar titleline">
- <button class="filter" data-op="scope">${title} <span>${visible.length}</span>${icon("down")}</button>
+ <button class="filter" data-op="scope" aria-label="Filter workspaces, ${title}"><strong>${title}</strong> <span>${visible.length}</span>${icon("down")}</button>
  ${ib("signin", "plus", "Add workspace")}${grow}
  ${btn("ordering", "<span>" + (inOrder() ? "In order" : "Adaptive") + "</span>" + icon("down"), "sort", "quiet", "Change account order")}
  ${btn("threshold", "<span>Switch at </span>" + thresholdText(), "sliders-horizontal", "quiet", "Change switching threshold")}
- <span class="split"></span><button class="master" role="switch" data-op="toggle:automatic" aria-checked="${auto()}" aria-label="Automatic switching" title="${auto() ? "Turn off Auto and pin the current workspace" : "Unpin and resume Auto"}"><span>${auto() ? "Automatic" : "Pinned"}</span><i class="toggle"></i></button></div>`;
+ <span class="split"></span><button class="master" role="switch" data-op="toggle:automatic" aria-checked="${auto()}" aria-label="Automatic switching" title="${auto() ? "Turn off Auto and pin the current workspace" : "Unpin and resume Auto"}"><span>${auto() ? "Automatic" : "Pinned"}</span><b>Auto</b><i class="toggle"></i></button></div>`;
   return (
     warn +
     hero(current()) +
     `<section class="accounts">${tools}
  <div class="cols tableHead"><span>Order</span><span>Workspace</span><span>5-hour remaining</span><span>Weekly remaining</span><span>Auto</span><span>Actions</span></div>
- <div class="roster" role="list" aria-label="Workspaces">${rows || '<div class="empty">No workspaces in this view.' + btn("scopeSet:All", "Show all", "", "link") + "</div>"}</div></section>`
+ <div class="roster" role="list" aria-label="Workspaces">${rows || '<div class="empty">No workspaces in this view.' + btn("scopeSet:All", "Show all", "", "link") + "</div>"}</div></section>${tall.matches ? `<div class="extras">${overviewExtras()}</div>` : ""}`
   );
 }
 function reconcile(old, fresh) {
@@ -307,6 +329,8 @@ const setText = (el, text) => {
   if (el.textContent !== text) el.textContent = text;
 };
 function tick() {
+  const next = document.querySelector(".upcoming [data-time]");
+  if (next && Number(next.dataset.time) <= Date.now() && !drag) patch($(".extras"), overviewExtras());
   const refresh = probing || ["checked", "refresh", "status"].includes(busy);
   const btn = $("#refresh");
   btn.disabled = !!refresh || !!pending;
@@ -318,8 +342,15 @@ function tick() {
     setText(el, duration(t));
   }
 }
+function actionFeedback() {
+  const el = pending?.selector && document.querySelector(pending.selector);
+  for (const target of document.querySelectorAll('[data-op][aria-busy="true"]'))
+    if (target !== el) target.removeAttribute("aria-busy");
+  if (el) el.setAttribute("aria-busy", "true");
+}
 function header() {
   tick();
+  actionFeedback();
   const settings = !["home", "activity", "reports"].includes(page);
   $("#prefs").classList.toggle("on", settings);
   patch(
@@ -327,7 +358,7 @@ function header() {
     ["home", "activity", "reports"]
       .map(
         (k) =>
-          `<button data-op="nav:${k}" ${k === page ? 'class="on" aria-current="page"' : ""}>${nav[k][0]}</button>`,
+          `<button data-op="nav:${k}" aria-label="${nav[k][0]}" title="${nav[k][0]}" ${k === page ? 'class="on" aria-current="page"' : ""}>${icon(nav[k][1])}<span>${nav[k][0]}</span></button>`,
       )
       .join(""),
   );
@@ -336,7 +367,7 @@ function header() {
     $("#warning"),
     alertMsg
       ? icon("circle-alert") +
-          esc(alertMsg) +
+          `<span class="warningText">${esc(alertMsg)}</span>` +
           (noNode ? btn("node", "Get Node.js", "arrow-up-right", "link") : "") +
           grow +
           ib("ack", "x", "Dismiss warning")
@@ -356,13 +387,14 @@ function header() {
         : live
           ? "Live"
           : "Connected";
-  const next = inOrder() && pool.find((r) => r !== current());
+  const chosen = d.rows.length ? current() : null;
+  const next = inOrder() && pool.find((r) => r !== chosen);
   const info = pending
     ? pending.message
-    : !auto()
-      ? "Pinned to " + label(d.pin)
-      : !connected()
-        ? "Routing inactive"
+    : !connected()
+      ? "Routing inactive"
+      : !auto()
+        ? "Pinned to " + label(d.pin)
         : preferred
           ? "Priority · " + label(preferred.id)
           : !pool.length && d.rows.length
@@ -382,6 +414,8 @@ function header() {
         esc(info),
         pending ? "clock" : auto() ? "route" : "pin",
         "link footInfo",
+        info + " · Routing settings",
+        false,
         "Routing settings",
       ),
   );
@@ -402,6 +436,7 @@ function draw(animate = false) {
           "</div>";
   if (animate) body.innerHTML = content;
   else patch(body, content);
+  if (pending) actionFeedback();
   if (dialog.open && detailId !== null && find(detailId)) patch($("#detail"), detailBody(find(detailId)));
   if (focus && document.activeElement === document.body && !dialog.open && !animate)
     document.querySelector('[data-op="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true });
@@ -439,11 +474,11 @@ function go(dest) {
   draw(true);
 }
 function detailBody(r) {
-  const fmt = (ts) => (ts ? esc(new Date(ts).toLocaleString()) : "Reset unknown");
+  const fmt = (ts) => (ts > 0 ? esc(absolute.format(ts)) : "Unknown");
   return `<div class="detailHead"><div class="figures">${rate(r, "short")}${rate(r, "week")}</div>${grow}${actions(r, true)}</div>
  ${plot(r.id, true)}
- <div class="resetTimes"><span>5-hour reset &nbsp; ${fmt(r.shortReset)}</span><span>Weekly reset &nbsp; ${fmt(r.weekReset)}</span></div>
- <div class="titleline">${toggle("seat" + r.id, "Include " + label(r.id) + " in Auto", !r.disabled && !r.excluded)} Include in Auto ${grow}${btn("rename:" + r.id, "Rename", "", "outline")}</div>`;
+ <div class="resetTimes"><span>5-hour reset <strong>${fmt(r.shortReset)}</strong></span><span>Weekly reset <strong>${fmt(r.weekReset)}</strong></span></div>
+ <div class="titleline">${includeToggle(r)} Include in Auto ${grow}${btn("rename:" + r.id, "Rename", "", "outline")}</div>`;
 }
 function detail(id) {
   const r = find(id);
@@ -469,6 +504,13 @@ function change(op, value, feedback = "") {
   if (["switch", "automatic", "order", "use", "useAuto", "resume", "threshold"].includes(op)) {
     pending = {
       op,
+      selector: {
+        switch: '[data-op="pin:' + target?.id + '"]',
+        use: '[data-op="use:' + target?.id + '"]',
+        useAuto: '[data-op="useAuto:' + target?.id + '"]',
+        resume: '[data-op="resume"]',
+        threshold: '[data-op="threshold"]',
+      }[op],
       message:
         feedback ||
         {
@@ -487,7 +529,7 @@ function change(op, value, feedback = "") {
 }
 function saveOrder(items, ordered = inOrder()) {
   if (meta.watch) return handoff();
-  if (!items.some((x) => !x.disabled && !x.excluded)) return toast("Keep at least one account in Auto.");
+  if (!items.some((x) => !x.disabled && !x.excluded)) return toast("Keep at least one workspace in Auto.");
   const list = items
     .map((x, i) => ({
       id: x.id,
@@ -519,10 +561,10 @@ function menu(anchor, items) {
   anchor.setAttribute("aria-expanded", "true");
   pop.showPopover();
   const box = anchor.getBoundingClientRect();
-  const x = Math.max(10, Math.min(innerWidth - pop.offsetWidth - 10, box.left));
+  const x = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, box.left));
   const y = box.bottom + pop.offsetHeight > innerHeight - 8 ? box.top - pop.offsetHeight - 5 : box.bottom + 5;
   pop.style.left = x + "px";
-  pop.style.top = Math.max(6, y) + "px";
+  pop.style.top = Math.max(6, Math.min(innerHeight - pop.offsetHeight - 6, y)) + "px";
   pop.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
 }
 function closeMenu(restore = false) {
@@ -597,6 +639,16 @@ function invoke(s, anchor) {
     return;
   }
 
+  if (op === "saveName" && !field) {
+    toast("Enter a workspace name.");
+    $("#field").focus();
+    return;
+  }
+  if (op === "hook" && !field) {
+    toast("Enter your private webhook URL.");
+    $("#field").focus();
+    return;
+  }
   if (["scope", "ordering", "move"].includes(op)) return openMenu(op, id, anchor);
   closeMenu(true);
   if (op === "zoomSpan" || op === "span") {
@@ -668,7 +720,7 @@ function invoke(s, anchor) {
     case "threshold":
       modal(
         "Switching threshold",
-        `<p>Switch when either allowance falls to this percentage or below. Applies to every profile.</p><label class="setting">Remaining percentage<input id="field" type="number" required min="1" max="99" step="1" value="${d.threshold > 0 ? d.threshold : 5}"></label>` +
+        `<p>Auto switches when either allowance reaches this level or lower. This setting applies to every workspace.</p><label class="setting">Remaining percentage<input id="field" type="number" required min="1" max="99" step="1" value="${d.threshold > 0 ? d.threshold : 5}"></label>` +
           footer("applyThreshold", "Save threshold"),
       );
       $("#field").select();
@@ -764,6 +816,19 @@ document.addEventListener("change", (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
+  // Suppress the browser's reload and zoom shortcuts even in a modal,
+  // where they would otherwise discard the user's unfinished edit.
+  if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) {
+    e.preventDefault();
+    if (!dialog.open) $("#refresh").click();
+    return;
+  }
+  if (e.ctrlKey && (e.key === "0" || e.code === "Numpad0")) {
+    e.preventDefault();
+    closeMenu();
+    post("resetSize");
+    return;
+  }
   if (menuOwner) {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -794,6 +859,10 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (dialog.open || e.target.matches("input,select")) return;
+  if (e.key === "Escape" && page !== "home" && !e.defaultPrevented) {
+    go("home");
+    return;
+  }
   if (e.key === "Escape" && drag) {
     cancelDrag();
     draw();
@@ -803,10 +872,6 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     move(+e.target.closest("[data-id]").dataset.id, e.key === "ArrowUp" ? "up" : "down");
     return;
-  }
-  if (e.key === "F5" || (e.ctrlKey && e.key === "r")) {
-    e.preventDefault();
-    $("#refresh").click();
   }
   if (e.ctrlKey && e.key === ",") {
     e.preventDefault();
@@ -957,8 +1022,10 @@ function data(packet, isLive) {
     }
   }
   if (isLive) {
-    if (first || d.failed || pending || busy || meta.watch || !prefs.Live) return;
+    if (first || pending || busy || meta.watch || !prefs.Live) return;
+    if (d.failed && !packet.rows.some((r) => r.valid && r.updated > (find(r.id)?.updated || 0))) return;
     if (
+      !d.failed &&
       d.routed === packet.routed &&
       d.route === packet.route &&
       d.pin === packet.pin &&
@@ -976,13 +1043,19 @@ function data(packet, isLive) {
       .map((r) => r.id)
       .join();
   d = { history: [], report: "", forecast: "", tasks: "", ...(d || {}), ...other };
+  if (
+    isLive &&
+    !packet.failed &&
+    (alertMsg === lastMessage || alertMsg === "Showing cached data. Refresh to verify usage.")
+  )
+    alertMsg = "";
   if (!isLive) {
     noNode = false;
     alertMsg = packet.failed ? packet.message || "Showing cached data. Refresh to verify usage." : "";
     if (!packet.failed && packet.message && packet.message !== lastMessage) toast(packet.message);
     lastMessage = packet.message;
   }
-  if (isLive && !["home", "routing", "connection"].includes(page)) return header();
+  if (isLive && !["home", "routing", "connection"].includes(page) && !dialog.open) return header();
   const before =
     orderChanged &&
     (page === "home" || page === "routing") &&
@@ -1012,6 +1085,13 @@ function data(packet, isLive) {
 }
 function receive(m) {
   switch (m.type) {
+    case "frame": {
+      document.documentElement.dataset.maximized = m.maximized ? "yes" : "no";
+      const toggle = $("#controls [data-op=max]");
+      toggle.innerHTML = icon(m.maximized ? "copy" : "square");
+      toggle.title = m.maximized ? "Restore window" : "Maximize";
+      break;
+    }
     case "tick":
       timeLeft = m.left;
       night = m.night;

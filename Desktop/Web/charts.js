@@ -262,7 +262,10 @@ const timeline = (() => {
     };
     el.onkeydown = (e) => {
       if (!view.times?.length) return;
-      if (e.key === "Escape") return hide(view);
+      if (e.key === "Escape" && view.hover) {
+        e.preventDefault();
+        return hide(view);
+      }
       if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
       e.preventDefault();
       const pos = view.hover ? search(view.times, view.hover, (x) => x) : view.times.length;
@@ -297,6 +300,19 @@ const timeline = (() => {
       schedule();
     }
   }
+  // A monitor change can alter physical pixel density without changing
+  // the plot's CSS dimensions. Redraw the canvas at the new scale.
+  function watchScale() {
+    matchMedia("(resolution: " + devicePixelRatio + "dppx)").addEventListener(
+      "change",
+      () => {
+        watchScale();
+        schedule();
+      },
+      { once: true },
+    );
+  }
+  watchScale();
   document.fonts.ready.then(schedule);
   return { ingest, tick, schedule, slice };
 })();

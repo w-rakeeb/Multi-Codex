@@ -1,0 +1,1683 @@
+/* The native frame owns the resize perimeter. All layout decisions use the
+   smaller, visible WebView client size including on high DPI displays. */
+@media (min-width: 1360px) and (min-height: 860px) {
+  :root {
+    --top: 60px;
+    --foot: 40px;
+    --subtext: 13.5px;
+  }
+  .chart h2 {
+    font-size: 16px;
+  }
+  .feature h1 {
+    font-size: 34px;
+  }
+  .person .portrait {
+    width: 39px;
+    height: 39px;
+  }
+  .identity strong {
+    font-size: 16px;
+  }
+  .tableHead {
+    font-size: 13.5px;
+    height: 39px;
+  }
+  .meter b {
+    font-size: 15px;
+  }
+  button.use {
+    font-size: 14px;
+    min-width: 92px;
+    min-height: 35px;
+  }
+  #foot,
+  #foot .link,
+  #clock {
+    font-size: 13px;
+  }
+  .toolbar .filter {
+    font-size: 22px;
+  }
+  .toolbar .quiet,
+  .master,
+  #tools #refresh {
+    font-size: 14px;
+  }
+  .cols {
+    grid-template-columns: 56px minmax(225px, 1.05fr) minmax(195px, 1fr) minmax(195px, 1fr) 64px 136px;
+  }
+  .handle {
+    font-size: 14px;
+  }
+}
+@media (min-width: 1700px) and (min-height: 960px) {
+  :root {
+    --row: 92px;
+    --hero: clamp(296px, 28vh, 365px);
+    --subtext: 14px;
+    --top: 65px;
+    --foot: 44px;
+  }
+  .tableHead {
+    font-size: 14px;
+    height: 42px;
+  }
+  .identity strong {
+    font-size: 17px;
+  }
+  .chart h2 {
+    font-size: 17px;
+  }
+  .chart .tabs.range button {
+    font-size: 14px;
+    min-height: 30px;
+    min-width: 48px;
+  }
+  .feature span,
+  .rate > span:first-child,
+  .settingsBody .setting h3 {
+    font-size: 15px;
+  }
+  .feature .portrait {
+    height: 59px;
+    width: 59px;
+  }
+  .rate strong {
+    font-size: 46px;
+  }
+  .meter b {
+    font-size: 16px;
+  }
+  .track {
+    height: 8px;
+  }
+  #foot,
+  #foot .link,
+  .setting p {
+    font-size: 14px;
+  }
+  #nav button {
+    font-size: 15px;
+  }
+  .preferences,
+  .records {
+    max-width: 1200px;
+  }
+}
+@media (max-width: 1080px) {
+  :root {
+    --subtext: 12.5px;
+    --gutter: 23px;
+  }
+  #controls button {
+    width: 39px;
+  }
+  #nav button {
+    font-size: 13.5px;
+  }
+  .wordmark {
+    font-size: 16.5px;
+  }
+  .tableHead {
+    font-size: 12px;
+  }
+  .identity strong {
+    font-size: 14.5px;
+  }
+  .identity small {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .person .portrait {
+    width: 32px;
+    height: 32px;
+  }
+  .toolbar .quiet,
+  .master {
+    font-size: 13px;
+  }
+  .rowActions {
+    gap: 5px;
+  }
+  button.use {
+    min-width: 83px;
+    font-size: 12.8px;
+  }
+  .meter b {
+    font-size: 13.5px;
+    min-width: 35px;
+  }
+  .feature .portrait {
+    width: 46px;
+    height: 46px;
+  }
+  .meter > div {
+    gap: 8px;
+  }
+  .rate strong {
+    font-size: 33px;
+  }
+  #tools {
+    margin-right: 9px;
+  }
+  .cols {
+    grid-template-columns: 42px minmax(174px, 1.1fr) minmax(124px, 1fr) minmax(124px, 1fr) 46px 121px;
+    gap: clamp(12px, 1.9vw, 22px);
+  }
+  .hero {
+    gap: 32px;
+  }
+  .person {
+    gap: 10px;
+  }
+  .toolbar .quiet {
+    padding: 0 6px;
+  }
+  .toolbar .master {
+    gap: 8px;
+  }
+  .toolbar .split {
+    margin: 0 4px;
+  }
+}
+@media (max-width: 925px) {
+  :root {
+    --gutter: 16px;
+    --subtext: 12px;
+  }
+  .cols {
+    grid-template-columns: 37px minmax(162px, 1.26fr) minmax(112px, 1fr) minmax(112px, 1fr) 38px 113px;
+    gap: 13px;
+  }
+  #nav {
+    gap: 17px;
+    margin-left: 29px;
+  }
+  .hero {
+    grid-template-columns: minmax(258px, 35%) minmax(0, 1fr);
+    gap: 21px;
+  }
+  #tools {
+    gap: 5px;
+    margin-right: 6px;
+  }
+  #controls button {
+    width: 36px;
+  }
+  .tableHead {
+    font-size: 11.7px;
+  }
+  .person .portrait {
+    width: 30px;
+    height: 30px;
+  }
+  .identity strong {
+    font-size: 14px;
+  }
+  .identity small {
+    font-size: 11.5px;
+  }
+  .meter b {
+    font-size: 12.5px;
+    min-width: 31px;
+  }
+  .meter > div {
+    gap: 5px;
+  }
+  .toolbar .quiet,
+  .master {
+    font-size: 12.5px;
+  }
+  .toolbar .filter {
+    font-size: 18px;
+    gap: 6px;
+  }
+  button.use {
+    min-width: 76px;
+    font-size: 12px;
+    min-height: 32px;
+    padding: 0 7px;
+  }
+  .rowActions {
+    gap: 4px;
+  }
+  .pinBtn.icon {
+    width: 30px;
+    min-height: 32px;
+  }
+  .rate > span:first-child,
+  .feature span {
+    font-size: 12.5px;
+  }
+  .rate strong {
+    font-size: 30px;
+  }
+  .feature .portrait {
+    width: 41px;
+    height: 41px;
+  }
+  .chart h2 {
+    font-size: 14px;
+  }
+  .chart .tabs.range button {
+    min-width: 34px;
+    font-size: 12px;
+  }
+  .account::before {
+    inset: 3px -8px;
+  }
+  .account.active::after {
+    left: -8px;
+  }
+  .resetTimes strong {
+    display: block;
+    margin: 3px 0 0;
+  }
+  .setting h3 {
+    font-size: 13.5px;
+  }
+  .sequence .identity strong {
+    font-size: 13px;
+  }
+  .tag {
+    gap: 4px;
+  }
+  .person {
+    gap: 8px;
+  }
+  .handle {
+    gap: 1px;
+  }
+  .feature {
+    gap: 9px;
+  }
+  .figures {
+    gap: 7px;
+  }
+  .toolbar .quiet {
+    gap: 4px;
+  }
+  .toolbar .quiet[data-op="threshold"] span {
+    display: none;
+  }
+  .track {
+    mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+  }
+  #refresh {
+    min-width: 65px;
+  }
+  #refresh span:not(#clock) {
+    display: none;
+  }
+  .wordmark .ico {
+    width: 24px;
+    height: 24px;
+  }
+  .preferences {
+    gap: 22px;
+  }
+  .settingsBody .panel {
+    padding: 0 14px;
+  }
+  .setting {
+    gap: 14px;
+  }
+  .setting p {
+    font-size: 12px;
+  }
+  .swatches {
+    gap: 10px;
+  }
+  .sample {
+    height: 66px;
+    padding: 9px;
+  }
+  .log {
+    grid-template-columns: 125px 22px 1fr;
+    gap: 8px;
+  }
+  .sequence {
+    grid-template-columns: 38px minmax(110px, 1fr) 92px 30px 30px 52px;
+    gap: 4px;
+  }
+  .sequence .membership {
+    font-size: 11.5px;
+  }
+}
+@media (max-width: 815px) and (min-width: 741px) {
+  .cols {
+    gap: 10px;
+    grid-template-columns: 34px minmax(178px, 1.26fr) minmax(105px, 1fr) minmax(105px, 1fr) 35px 110px;
+  }
+  .identity small {
+    font-size: 11px;
+  }
+}
+@media (min-width: 741px) and (max-height: 789px) {
+  :root {
+    --top: 49px;
+    --foot: 32px;
+    --row: clamp(57px, 8.6vh, 67px);
+    --hero: clamp(163px, 27.4vh, 216px);
+  }
+  .hero {
+    padding: 16px 0;
+  }
+  .summary {
+    gap: 8px;
+  }
+  .rate {
+    gap: 2px;
+  }
+  .rate strong {
+    font-size: 30px;
+  }
+  .feature h1 {
+    font-size: 25px;
+  }
+  .feature .portrait {
+    width: 43px;
+    height: 43px;
+  }
+  .accounts > .toolbar {
+    height: clamp(54px, 7.6vh, 60px);
+  }
+  .tableHead {
+    height: 32px;
+  }
+  .person .portrait {
+    width: 31px;
+    height: 31px;
+  }
+}
+@media (min-width: 741px) and (max-height: 650px) {
+  .hero {
+    padding: 11px 0 14px;
+  }
+  .feature .portrait {
+    width: 38px;
+    height: 38px;
+  }
+  .feature h1 {
+    font-size: 23px;
+  }
+  .feature span,
+  .rate > span:first-child {
+    font-size: 12.5px;
+  }
+  .rate strong {
+    font-size: 27px;
+  }
+  .chart {
+    gap: 5px;
+  }
+  .account .identity {
+    gap: 1px;
+  }
+  .account .portrait {
+    width: 30px;
+    height: 30px;
+  }
+  .meter {
+    gap: 2px;
+  }
+}
+/* Use the same controls in condensed layouts. Each workspace becomes a
+   two-line record with both named limits directly under its actions. */
+@media (max-width: 740px), (max-height: 619px) {
+  :root {
+    --top: 46px;
+    --foot: 31px;
+    --gutter: 16px;
+  }
+  #bar {
+    padding-left: var(--gutter);
+  }
+  .hero {
+    display: block;
+    height: auto;
+    padding: 13px 0 15px;
+  }
+  .hero .summary {
+    display: flex;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+  .hero .feature {
+    min-width: 0;
+    flex: 1;
+    margin-left: -4px;
+    padding: 4px;
+    gap: 10px;
+    max-width: 100%;
+  }
+  .hero .feature .portrait {
+    width: 38px;
+    height: 38px;
+  }
+  .hero .feature h1 {
+    font-size: 20px;
+    letter-spacing: -0.035em;
+  }
+  .hero .feature .ico {
+    display: none;
+  }
+  .hero .feature span {
+    font-size: 11.8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .hero .figures {
+    display: flex;
+    flex: none;
+    gap: 15px;
+    width: auto;
+  }
+  .hero .rate {
+    gap: 1px;
+    min-width: 64px;
+  }
+  .hero .rate strong {
+    font-size: 23px;
+    letter-spacing: -0.046em;
+  }
+  .hero .rate [data-time] {
+    display: none;
+  }
+  .hero .rate > span:first-child {
+    font-size: 11.5px;
+    gap: 4px;
+  }
+  .hero .lineKey {
+    width: 10px;
+  }
+  .hero .chartAccess {
+    display: flex;
+    width: 32px;
+    min-height: 32px;
+    color: var(--muted-ink);
+    border: 1px solid var(--line);
+  }
+  .hero .chart {
+    display: none;
+  }
+  .accounts > .toolbar {
+    height: 54px;
+    gap: 4px;
+  }
+  #foot {
+    gap: 10px;
+  }
+  #foot .link,
+  #foot .stamp {
+    font-size: 11.5px;
+  }
+  #foot .stamp {
+    padding-left: 10px;
+  }
+  .records,
+  .preferences {
+    padding: 18px 0;
+  }
+  .settingsBody .block > h2,
+  .settingsBody > h2,
+  .seqTools h2 {
+    font-size: 16px;
+  }
+  .setting p,
+  .seqIntro {
+    font-size: 12px;
+  }
+  .record h1,
+  .sections h1 {
+    font-size: 23px;
+  }
+  .sections {
+    top: 12px;
+  }
+}
+@media (max-width: 740px) {
+  :root {
+    --subtext: 12px;
+    --row: 100px;
+  }
+  #nav {
+    margin-left: 21px;
+    gap: 12px;
+  }
+  #nav button {
+    font-size: 13px;
+    padding: 0 1px;
+  }
+  #tools {
+    margin: 0;
+    gap: 2px;
+    flex: none;
+  }
+  #tools .split {
+    display: none;
+  }
+  #tools #refresh {
+    min-width: 60px;
+    gap: 4px;
+    padding: 0 4px;
+  }
+  #clock {
+    min-width: 27px;
+    font-size: 11.5px;
+  }
+  #controls button {
+    width: 31px;
+  }
+  #tools .icon {
+    width: 31px;
+  }
+  .wordmark {
+    gap: 8px;
+    font-size: 15.5px;
+  }
+  .wordmark .ico {
+    width: 23px;
+  }
+  .tableHead {
+    display: none;
+  }
+  .accounts > .toolbar {
+    gap: 2px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .toolbar .quiet,
+  .master {
+    font-size: 12.5px;
+  }
+  .toolbar .quiet {
+    padding: 0 5px;
+  }
+  .toolbar .filter {
+    gap: 5px;
+    font-size: 17px;
+  }
+  .toolbar .filter span {
+    padding: 1px 5px;
+    font-size: 12px;
+  }
+  .toolbar .quiet[data-op="threshold"] span {
+    display: inline;
+  }
+  .toolbar .master {
+    padding: 0 2px;
+    gap: 6px;
+  }
+  .toolbar .split {
+    margin: 0 6px;
+  }
+  .account.cols {
+    display: grid;
+    height: var(--row);
+    grid-template-columns: 32px minmax(0, 1fr) auto auto;
+    grid-template-areas: "order profile membership actions" "order bars bars bars";
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 7px;
+    padding: 11px 0;
+  }
+  .account .handle {
+    grid-area: order;
+    display: flex;
+    align-self: stretch;
+    flex-direction: column-reverse;
+    gap: 1px;
+  }
+  .account .person {
+    grid-area: profile;
+    min-height: 0;
+    gap: 10px;
+  }
+  .account .identity {
+    gap: 1px;
+  }
+  .account .identity strong {
+    font-size: 14.5px;
+  }
+  .account .identity small {
+    font-size: 11.7px;
+  }
+  .account .person .portrait {
+    height: 32px;
+    width: 32px;
+  }
+  .account .rowActions {
+    grid-area: actions;
+    gap: 6px;
+  }
+  .account .pair {
+    display: grid;
+    grid-area: bars;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
+  }
+  .account .seat {
+    grid-area: membership;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .autoLabel {
+    display: inline;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .account .meter {
+    gap: 1px;
+  }
+  .account .meter > div {
+    gap: 9px;
+  }
+  .account .meter b {
+    font-size: 12px;
+  }
+  .account .period {
+    display: block;
+    min-width: 39px;
+    letter-spacing: -0.01em;
+    color: var(--muted-ink);
+    font-size: 11.8px;
+    font-weight: 470;
+  }
+  .account .track {
+    height: 5px;
+  }
+  .account [data-time] {
+    font-size: 11.5px;
+  }
+  .account.active::after {
+    height: 32px;
+  }
+  .account::before {
+    inset: 3px -8px;
+  }
+  .account .pinBtn {
+    min-height: 32px;
+    width: 31px;
+  }
+  .account button.use {
+    font-size: 12.5px;
+    min-width: 79px;
+    padding: 0 8px;
+  }
+  .account {
+    touch-action: pan-y;
+  }
+  .account .handle {
+    touch-action: none;
+  }
+  .preferences {
+    display: block;
+  }
+  .sections {
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 20px;
+    gap: 4px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 12px;
+  }
+  .sections h1 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .sections button {
+    flex: 1 0 0;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    min-height: 58px;
+    font-size: 12px;
+    padding: 5px 0;
+  }
+  .sections button span {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 100%;
+  }
+  .sections button .ico {
+    width: 19px;
+    height: 19px;
+  }
+  .settingsBody {
+    padding: 0;
+  }
+  .block {
+    margin-bottom: 21px;
+  }
+  .records h1 {
+    font-size: 23px;
+    margin-bottom: 15px;
+  }
+  .metrics {
+    padding: 14px 0;
+  }
+  .metrics b {
+    font-size: 21px;
+  }
+  .metrics small {
+    font-size: 11.5px;
+  }
+  .unit {
+    gap: 5px;
+  }
+  .unit b {
+    min-width: 24px;
+    font-size: 12px;
+  }
+  .unit i {
+    max-width: calc(100% - 28px);
+  }
+  .table td,
+  .table th {
+    padding-right: 10px;
+  }
+  .usage .person .portrait {
+    width: 26px;
+    height: 26px;
+  }
+  .usage .identity strong {
+    font-size: 13px;
+  }
+  .usage .identity small {
+    font-size: 11.5px;
+  }
+  .log {
+    font-size: 12.5px;
+    grid-template-columns: 124px 20px auto;
+    gap: 8px;
+  }
+  .swatches {
+    gap: 10px;
+  }
+  .swatches button {
+    font-size: 12px;
+  }
+  dialog.expanded {
+    padding: 17px;
+    width: 96vw;
+  }
+  .detailHead .rate strong {
+    font-size: 25px;
+  }
+  .detailHead .figures {
+    max-width: 320px;
+  }
+  .detailHead {
+    gap: 6px;
+  }
+  .detailHead .rate [data-time] {
+    font-size: 11px;
+  }
+  .resetTimes {
+    gap: 6px;
+  }
+  #detail .chart {
+    margin-top: 13px;
+  }
+  #pop {
+    max-width: calc(100vw - 16px);
+  }
+}
+@media (max-width: 740px) and (min-height: 790px) {
+  .hero {
+    padding: 18px 0 14px;
+  }
+  .hero .chart {
+    display: flex;
+    height: clamp(140px, 18vh, 242px);
+    gap: 8px;
+    margin-top: 13px;
+  }
+  .hero .chartAccess {
+    display: none;
+  }
+  .hero .feature h1 {
+    font-size: 23px;
+  }
+  .hero .feature .portrait {
+    width: 42px;
+    height: 42px;
+  }
+  .hero .figures {
+    gap: 18px;
+  }
+  .hero .rate strong {
+    font-size: 26px;
+  }
+  .hero .rate > span:first-child {
+    font-size: 12px;
+  }
+  .hero .rate .lineKey {
+    width: 12px;
+  }
+  .hero .chart .titleline {
+    gap: 6px;
+  }
+  .hero .chart h2 {
+    font-size: 13.5px;
+  }
+  .hero .chart .tabs.range button {
+    min-height: 24px;
+  }
+  .hero .chart .icon {
+    width: 26px;
+    min-height: 26px;
+  }
+}
+@media (max-width: 635px) {
+  :root {
+    --gutter: 14px;
+    --row: 96px;
+    --subtext: 11.8px;
+  }
+  .wordmark span {
+    display: none;
+  }
+  .wordmark .ico {
+    width: 24px;
+    height: 24px;
+  }
+  #nav {
+    margin-left: 18px;
+    gap: 12px;
+  }
+  .toolbar .quiet[data-op="threshold"] span {
+    display: none;
+  }
+  .account.cols {
+    grid-template-columns: 26px minmax(0, 1fr) auto auto;
+    column-gap: 9px;
+  }
+  .account .person {
+    gap: 8px;
+  }
+  .account .person .portrait {
+    height: 29px;
+    width: 29px;
+  }
+  .account .pair {
+    gap: 20px;
+  }
+  .account .rowActions {
+    gap: 3px;
+  }
+  .account .seat {
+    gap: 4px;
+  }
+  .account .autoLabel {
+    display: none;
+  }
+  .account .identity strong {
+    font-size: 14px;
+  }
+  .account .identity small {
+    font-size: 11.5px;
+  }
+  .toolbar .master span {
+    display: none;
+  }
+  .toolbar .master b {
+    display: block;
+    font-size: 12px;
+    font-weight: 520;
+  }
+  #foot .stamp {
+    display: none;
+  }
+  .detailHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .detailHead .grow {
+    display: none;
+  }
+  .sequence {
+    grid-template-columns: 34px minmax(97px, 1fr) 88px 30px 30px 42px;
+  }
+  .seqHead {
+    font-size: 11px;
+  }
+  .sequence .icon {
+    width: 30px;
+  }
+  .sequence .membership {
+    font-size: 11.5px;
+  }
+  .usage .identity .plan {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .usage .person .portrait {
+    display: none;
+  }
+  .settingsBody .setting p {
+    font-size: 12px;
+  }
+  .setting button,
+  .setting select {
+    font-size: 12px;
+  }
+  .setting button:not(.toggle) {
+    padding-inline: 9px;
+  }
+  .setting {
+    gap: 11px;
+  }
+  .log {
+    grid-template-columns: 22px 1fr;
+    gap: 3px 7px;
+    padding: 12px 0;
+  }
+  .log time {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .log span:first-of-type {
+    grid-row: 1 / 3;
+    grid-column: 1;
+  }
+  .log span:last-child {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 15px;
+  }
+  .metrics > div:nth-child(3n + 1) {
+    border-left: 0;
+  }
+}
+@media (max-width: 520px) {
+  :root {
+    --gutter: 12px;
+    --top: 43px;
+    --foot: 29px;
+  }
+  .wordmark {
+    min-width: 39px;
+    justify-content: flex-start;
+  }
+  .wordmark .ico {
+    width: 22px;
+  }
+  #bar #nav {
+    margin-left: 0;
+    gap: 5px;
+  }
+  #nav button {
+    width: 34px;
+    padding: 0;
+  }
+  #nav button span {
+    display: none;
+  }
+  #nav button .ico {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+  #nav button::after {
+    left: 7px;
+    right: 7px;
+  }
+  #controls button {
+    width: 29px;
+  }
+  #controls .ico,
+  #tools #refresh .ico {
+    width: 15px;
+    height: 15px;
+  }
+  #tools .icon {
+    width: 29px;
+  }
+  #tools .icon .ico {
+    width: 17px;
+    height: 17px;
+  }
+  #clock {
+    min-width: 29px;
+  }
+  .hero .feature {
+    gap: 7px;
+  }
+  .hero .feature h1 {
+    font-size: 18.5px;
+  }
+  .hero .feature .portrait {
+    width: 33px;
+    height: 33px;
+  }
+  .hero .feature span {
+    font-size: 11px;
+  }
+  .hero .figures {
+    gap: 9px;
+  }
+  .hero .rate {
+    min-width: 51px;
+  }
+  .hero .rate strong {
+    font-size: 21px;
+  }
+  .hero .rate > span:first-child {
+    font-size: 11px;
+  }
+  .hero .rate .lineKey {
+    width: 8px;
+  }
+  .toolbar .quiet[data-op="ordering"] span {
+    display: none;
+  }
+  .toolbar .quiet[data-op="ordering"] {
+    gap: 2px;
+  }
+  .toolbar .quiet[data-op="ordering"] .ico:last-child {
+    width: 12px;
+  }
+  .toolbar .filter {
+    padding: 0 3px;
+    margin-left: -3px;
+    gap: 5px;
+  }
+  .toolbar .quiet {
+    gap: 4px;
+    padding: 0 4px;
+  }
+  .toolbar .filter strong {
+    font-size: 15.5px;
+  }
+  .toolbar .filter span {
+    font-size: 11.5px;
+  }
+  .toolbar .split {
+    margin: 0 4px;
+  }
+  .toolbar .master {
+    gap: 6px;
+  }
+  .toolbar .master .toggle {
+    transform: scale(0.91);
+  }
+  .toolbar [data-op="signin"] {
+    width: 27px;
+  }
+  .accounts > .toolbar {
+    height: 49px;
+  }
+  .account.cols {
+    grid-template-columns: 20px minmax(0, 1fr) auto auto;
+    column-gap: 7px;
+    row-gap: 6px;
+    padding: 10px 0;
+  }
+  .account .person {
+    gap: 7px;
+  }
+  .account .identity small {
+    font-size: 11.5px;
+  }
+  .account .identity small:has(.tag) .plan,
+  .account .tag::before {
+    display: none;
+  }
+  .account .identity strong {
+    font-size: 13.8px;
+  }
+  .account .rowActions {
+    gap: 2px;
+  }
+  .account button.use {
+    font-size: 12px;
+    min-width: 72px;
+    padding-inline: 6px;
+  }
+  .account .pinBtn {
+    width: 28px;
+  }
+  .account .period {
+    font-size: 11.5px;
+    min-width: 34px;
+  }
+  .account .pair {
+    gap: 16px;
+  }
+  .account .meter > div {
+    gap: 5px;
+  }
+  .account .meter b {
+    font-size: 12px;
+  }
+  .account [data-time] {
+    font-size: 11px;
+    letter-spacing: -0.01em;
+  }
+  .account .handle {
+    min-width: 20px;
+  }
+  #foot .footInfo {
+    max-width: 57%;
+  }
+  #foot .link {
+    font-size: 11.5px;
+  }
+  #foot button[data-op="nav:night"] {
+    font-size: 0;
+    gap: 0;
+  }
+  .sections {
+    margin-bottom: 16px;
+    gap: 1px;
+  }
+  .sections button {
+    font-size: 11px;
+    gap: 4px;
+    min-height: 52px;
+    letter-spacing: -0.025em;
+  }
+  .settingsBody .panel,
+  .panel {
+    padding: 0 12px;
+  }
+  .settingsBody .setting:has(> select, .outline, .status),
+  .block .setting:has(.outline) {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  .setting:has(> select, .outline, .status) > div {
+    flex: 1 1 190px;
+  }
+  .setting h3,
+  .settingsBody h3 {
+    font-size: 13px;
+  }
+  .setting .status {
+    font-size: 12px;
+  }
+  .setting p {
+    line-height: 1.42;
+  }
+  .setting {
+    padding-block: 12px;
+  }
+  .sample {
+    height: 58px;
+    gap: 6px;
+    padding: 7px;
+  }
+  .sample i {
+    width: 64%;
+  }
+  .sample div {
+    padding: 6px;
+    gap: 5px;
+  }
+  .swatches > button {
+    font-size: 11.5px;
+  }
+  .swatches button.on::after {
+    display: none;
+  }
+  .sequence {
+    grid-template-columns: 33px minmax(0, 1fr) 31px 31px 45px;
+    gap: 2px;
+  }
+  .sequence .membership,
+  .seqHead span:nth-child(3) {
+    display: none;
+  }
+  .sequence .person {
+    gap: 7px;
+  }
+  .sequence .person .portrait {
+    width: 25px;
+    height: 25px;
+  }
+  .sequence .identity strong {
+    font-size: 12.5px;
+  }
+  .seqTools button {
+    font-size: 12.5px;
+  }
+  .table th {
+    font-size: 11px;
+  }
+  .table td {
+    padding-right: 6px;
+  }
+  .metrics small {
+    font-size: 11px;
+  }
+  .records .tabs {
+    flex: 1;
+  }
+  .records .tabs button {
+    flex: 1;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .records .toolbar small,
+  .records .toolbar > .grow {
+    display: none;
+  }
+  .copy {
+    font-size: 12px;
+  }
+  .note,
+  #warning {
+    flex-wrap: wrap;
+    padding: 8px;
+    gap: 6px;
+  }
+  #warning .warningText {
+    flex: 1 1 65%;
+  }
+  #warning button[data-op="ack"] {
+    margin-left: auto;
+  }
+  .note > span:not(.grow) {
+    flex: 1 1 65%;
+  }
+  dialog,
+  dialog.expanded {
+    padding: 15px;
+    border-radius: 13px;
+  }
+  .detailHead {
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 13px;
+  }
+  .detailHead .figures {
+    max-width: 100%;
+    gap: 12px;
+  }
+  .detailHead .rate [data-time] {
+    font-size: 11.5px;
+  }
+  .detailHead .rowActions {
+    justify-content: flex-start;
+  }
+  .detailHead .rowActions button {
+    min-height: 32px;
+  }
+  .resetTimes {
+    font-size: 11.5px;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .resetTimes span {
+    flex: 1;
+  }
+  .resetTimes strong {
+    font-size: 12px;
+  }
+  #detail .chart h2 {
+    font-size: 13.5px;
+  }
+  .expanded .tabs.range button {
+    min-width: 31px;
+    padding: 0 6px;
+  }
+  .expanded .chart {
+    height: 190px;
+  }
+  .expanded #detail > .titleline {
+    font-size: 12px;
+    gap: 9px;
+  }
+  dialog > .titleline h2 {
+    font-size: 17px;
+  }
+  #notice {
+    max-width: calc(100vw - 26px);
+    width: max-content;
+  }
+}
+@media (max-width: 405px) {
+  :root {
+    --gutter: 10px;
+  }
+  .wordmark {
+    min-width: 34px;
+  }
+  #bar #nav {
+    gap: 0;
+  }
+  #nav button {
+    width: 30px;
+  }
+  #controls button {
+    width: 27px;
+  }
+  #tools #refresh {
+    min-width: 52px;
+    gap: 2px;
+    padding: 0 1px;
+  }
+  #tools {
+    gap: 0;
+  }
+  .toolbar .filter {
+    gap: 4px;
+  }
+  .toolbar .filter strong {
+    font-size: 15px;
+  }
+  .toolbar .quiet {
+    padding: 0 3px;
+  }
+  .toolbar .quiet[data-op="ordering"] .ico:last-child,
+  .toolbar .split {
+    display: none;
+  }
+  .toolbar .quiet[data-op="ordering"] {
+    min-width: 29px;
+    margin-right: 1px;
+  }
+  .toolbar .master {
+    gap: 2px;
+  }
+  .toolbar .master .toggle {
+    transform: scale(0.86);
+  }
+  #foot {
+    gap: 8px;
+  }
+  #foot > .link:nth-last-child(2) {
+    margin-left: 0;
+  }
+  .account.cols {
+    column-gap: 6px;
+  }
+  .account .identity strong {
+    font-size: 13.3px;
+  }
+  .account .pair {
+    gap: 13px;
+  }
+  .account .person .portrait {
+    width: 27px;
+    height: 27px;
+  }
+  .account .person {
+    gap: 6px;
+  }
+  .account .meter > div {
+    gap: 4px;
+  }
+  .account .track {
+    mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 1.5px), transparent calc(10% - 1.5px) 10%);
+  }
+  .account .rowActions {
+    gap: 0;
+  }
+  .account button.use {
+    font-size: 11.5px;
+    padding-inline: 5px;
+  }
+  .account .toggle {
+    transform: scale(0.92);
+  }
+  .account .toggle::before {
+    inset: -7px -5px;
+  }
+  .sections button {
+    font-size: 10.5px;
+    letter-spacing: -0.03em;
+  }
+  .hero .chart .titleline {
+    gap: 4px;
+  }
+  .hero .chart .tabs.range button {
+    min-width: 31px;
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 410px) {
+  :root {
+    --top: 38px;
+    --foot: 27px;
+  }
+  .hero {
+    padding: 7px 0;
+  }
+  .hero .feature h1 {
+    font-size: 17px;
+  }
+  .hero .feature .portrait {
+    width: 30px;
+    height: 30px;
+  }
+  .hero .rate strong {
+    font-size: 20px;
+  }
+  .accounts > .toolbar {
+    height: 43px;
+  }
+  .sections {
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+  }
+  .sections button {
+    min-height: 44px;
+  }
+  .preferences,
+  .records {
+    padding-top: 9px;
+  }
+  .settingsBody > .block:first-child h2 {
+    font-size: 15px;
+  }
+  #pop button {
+    padding: 7px 8px;
+  }
+  dialog,
+  dialog.expanded {
+    max-height: calc(100vh - 12px);
+  }
+  .account .handle {
+    min-height: 27px;
+  }
+}
+/* Use spare height for the next recorded reset times and real events. */
+@media (max-width: 1130px), (min-height: 1500px) {
+  .extras:not(:empty) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .extras .titleline {
+    height: 65px;
+  }
+  .extras h2 {
+    font-size: 20px;
+  }
+  .upcoming {
+    grid-template-columns: 106px minmax(0, 1fr) minmax(92px, 0.5fr) minmax(85px, 0.38fr) 140px 17px;
+    gap: 20px;
+    min-height: 68px;
+    font-size: 14px;
+  }
+  .upcoming .balance {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .windowKey {
+    font-size: 13.5px;
+  }
+  .recent .log {
+    grid-template-columns: 154px 25px minmax(0, 1fr);
+    padding: 18px 0;
+    font-size: 14px;
+  }
+  .recent .log time {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 13px;
+  }
+  .recent .log span:first-of-type {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .recent .log span:last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+@media (max-width: 740px) {
+  .extras .titleline {
+    height: 50px;
+  }
+  .extras h2 {
+    font-size: 17px;
+  }
+  .upcoming {
+    grid-template-columns: 68px 1fr 74px 113px 16px;
+    gap: 9px;
+    min-height: 58px;
+    font-size: 12px;
+  }
+  .upcoming .balance {
+    display: none;
+  }
+  .windowKey {
+    font-size: 12px;
+  }
+  .recent .log {
+    font-size: 13px;
+    gap: 6px;
+    grid-template-columns: 129px 22px minmax(0, 1fr);
+  }
+  .recent .log time {
+    font-size: 12px;
+  }
+}
+@media (max-width: 550px) {
+  .upcoming {
+    grid-template-columns: 68px minmax(0, 1fr) 73px;
+    grid-template-rows: 1fr 1fr;
+    gap: 2px 8px;
+    padding: 9px 0;
+  }
+  .upcoming time {
+    grid-row: 1/3;
+  }
+  .upcoming .resetName b {
+    font-size: 13px;
+  }
+  .upcoming .resetName .portrait,
+  .upcoming > .ico {
+    display: none;
+  }
+  .upcoming [data-time] {
+    grid-row: 2;
+    grid-column: 2/4;
+    justify-self: start;
+    font-size: 11.5px;
+  }
+  .recent .log {
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 12px 0;
+    gap: 3px 8px;
+  }
+  .recent .log time {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .recent .log span:first-of-type {
+    grid-column: 1;
+    grid-row: 1/3;
+  }
+  .recent .log span:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@media (max-width: 740px) and (min-height: 790px) and (max-height: 889px) {
+  :root {
+    --row: clamp(87px, calc(16vh - 39px), 98px);
+  }
+  .hero {
+    padding: 12px 0;
+  }
+  .hero .chart {
+    margin-top: 9px;
+    height: clamp(127px, calc(18vh - 15px), 150px);
+  }
+  .account.cols {
+    padding: 8px 0;
+    row-gap: 4px;
+  }
+}
+@media (min-width: 1131px) and (max-height: 1439px) {
+  .extras:not(:empty) {
+    margin: 17px 0 12px;
+    padding-top: 8px;
+  }
+  .extras .titleline {
+    height: 51px;
+  }
+  .extras .upcoming:nth-child(n + 5),
+  .recent .log:nth-child(n + 5) {
+    display: none;
+  }
+  .upcoming {
+    min-height: 58px;
+  }
+  .recent .log {
+    padding: 8px 0;
+  }
+}
+@media (min-width: 1131px) and (max-height: 1300px) {
+  .extras .upcoming:nth-child(n + 4),
+  .recent .log:nth-child(n + 4) {
+    display: none;
+  }
+}
+@media (max-width: 1130px) and (max-height: 1599px) {
+  .extras .upcoming:nth-child(n + 5),
+  .recent .log:nth-child(n + 5) {
+    display: none;
+  }
+  .extras:not(:empty) {
+    margin: 18px 0 14px;
+    padding-top: 8px;
+    gap: 10px;
+  }
+}
+@media (max-width: 1130px) and (max-height: 1320px) {
+  .extras .recent:not(:only-child) {
+    display: none;
+  }
+  .extras .titleline {
+    height: 51px;
+  }
+  .upcoming {
+    min-height: 56px;
+  }
+}
