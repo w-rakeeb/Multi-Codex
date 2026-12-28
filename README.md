@@ -15,7 +15,7 @@ The screenshot uses fictional profiles and illustrative readings. The installed 
 3. Choose **Sign in** to open the Codex sign-in flow. Use only workspaces you are authorized to use. Add further profiles from **Connection**.
 4. To route desktop requests, finish ongoing work, select **Connection → Reconnect** and reopen the desktop client. To undo the binding, select **Use direct mode** and restart the client.
 
-Use **Updates → Check for updates** to query the latest stable release on GitHub. Review the notes before downloading. Exit Relay from the tray before upgrading. Back up your private Data folder, keep your installation path stable and replace only application files. The Windows build is unsigned.
+Use **Updates → Check for updates** to query the latest stable release on GitHub. If the API is unavailable, Relay checks the public release redirect for this repository. Review the notes before downloading. Exit Relay from the tray before upgrading. Back up your private Data folder, keep your installation path stable and replace only application files. The Windows build is unsigned.
 
 ### Already using the classic manager?
 

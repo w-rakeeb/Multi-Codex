@@ -20,15 +20,39 @@ partial class Relay
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/w-rakeeb/Workspace-Switcher/releases/latest");
-            request.Headers.UserAgent.ParseAdd("Relay-Workspace-Switcher/" + VersionName);
-            using var response = await client.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
-            var latest = Version.Parse(json.RootElement.GetProperty("tag_name").GetString()!.TrimStart('v'));
-            Post(new { type = "update", version = latest.ToString(), newer = latest > Version.Parse(VersionName), notes = json.RootElement.GetProperty("body").GetString() });
+            Version latest;
+            string? notes;
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/w-rakeeb/Workspace-Switcher/releases/latest");
+                request.Headers.UserAgent.ParseAdd("Relay-Workspace-Switcher/" + VersionName);
+                using var response = await client.SendAsync(request);
+                response.EnsureSuccessStatusCode();
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+                latest = Version.Parse(json.RootElement.GetProperty("tag_name").GetString()!.TrimStart('v'));
+                notes = json.RootElement.GetProperty("body").GetString();
+            }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException or FormatException)
+            {
+                // Some networks share GitHub's anonymous API allowance. Ask the same
+                // repository for its public release redirect without following it.
+                using var request = new HttpRequestMessage(HttpMethod.Head, Repo + "/releases/latest");
+                request.Headers.UserAgent.ParseAdd("Relay-Workspace-Switcher/" + VersionName);
+                using var response = await client.SendAsync(request);
+                var destination = response.Headers.Location?.AbsoluteUri;
+                const string prefix = Repo + "/releases/tag/v";
+                if ((int)response.StatusCode is not (301 or 302 or 307 or 308) ||
+                    destination == null || !destination.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("No trusted release redirect");
+                latest = Version.Parse(destination[prefix.Length..]);
+                notes = "Version confirmed on GitHub. Open Releases for the full notes.";
+            }
+            Post(new { type = "update", version = latest.ToString(), newer = latest > Version.Parse(VersionName), notes });
         }
-        catch { Post(new { type = "update", error = "GitHub could not verify the latest release. Try again later or open Releases." }); }
+        catch
+        {
+            Post(new { type = "update", error = "GitHub could not verify the latest release. Try again later or open Releases." });
+        }
     }
     static bool Valid(string value) => System.Text.RegularExpressions.Regex.IsMatch(value, @"\Ahttps://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9_.-]+\z");
     void SetHook(string value)
