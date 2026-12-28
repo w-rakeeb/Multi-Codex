@@ -424,6 +424,7 @@ function routing() {
         up +
         down +
         '<div class="seat">' +
+        switchLimit(r) +
         includeToggle(r) +
         "</div></div>"
       );
@@ -441,8 +442,8 @@ function routing() {
           toggle("automatic", "Automatic switching", auto()),
         ) +
           setting(
-            "Switch at",
-            "Move to the next eligible account when either allowance reaches this level.",
+            "Default threshold",
+            "Choose a percentage beside any workspace below to override this value.",
             btn("threshold", thresholdText(), "sliders-horizontal", "outline"),
           ) +
           pref(
@@ -469,7 +470,7 @@ function routing() {
       : "Auto chooses among equally ranked workspaces. Move a row to set a fixed order.") +
     "</p>" +
     (order
-      ? '<div class="sequence seqHead"><span>Order</span><span>Workspace</span><span>Status</span><span>Move</span><span>Auto</span></div><div class="roster">' +
+      ? '<div class="sequence seqHead"><span>Order</span><span>Workspace</span><span>Status</span><span>Move</span><span class="switchHeading"><span>Switch at</span><span>Auto</span></span></div><div class="roster">' +
         order +
         "</div>"
       : panel(

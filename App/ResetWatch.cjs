@@ -13,10 +13,13 @@ function read(file) {
     return {};
   }
 }
+function bounds(floor) {
+  const blocked = (r) => r.short <= (r.floor5 ?? floor) || (r.week >= 0 && r.week <= (r.floor7 ?? floor));
+  return { blocked, usable: (r) => r.ready && !blocked(r) };
+}
 function decide(previous, rows, floor, now) {
   const fresh = (r) => r.valid && r.updated <= now + 5000 && now - r.updated < 120000;
-  const usable = (r) => r.ready && r.short > floor && (r.week < 0 || r.week > floor);
-  const blocked = (r) => r.short <= floor || (r.week >= 0 && r.week <= floor);
+  const { usable, blocked } = bounds(floor);
   const available = rows.filter((r) => fresh(r) && usable(r));
   if (!rows.length || !rows.every(fresh)) return { wait: available.length ? null : previous };
   if (rows.every(blocked)) {
@@ -24,7 +27,12 @@ function decide(previous, rows, floor, now) {
       floor,
       rows: rows.map((r) => ({
         key: r.key,
-        at: Math.max(r.short <= floor ? r.shortReset : 0, r.week >= 0 && r.week <= floor ? r.weekReset : 0),
+        shortLimit: r.floor5 ?? floor,
+        weekLimit: r.floor7 ?? floor,
+        at: Math.max(
+          r.short <= (r.floor5 ?? floor) ? r.shortReset : 0,
+          r.week >= 0 && r.week <= (r.floor7 ?? floor) ? r.weekReset : 0,
+        ),
       })),
     };
     return { wait };
@@ -32,7 +40,14 @@ function decide(previous, rows, floor, now) {
   if (
     previous?.floor !== floor ||
     previous.rows?.length !== rows.length ||
-    !rows.every((r) => previous.rows.some((p) => p.key === r.key))
+    !rows.every((r) =>
+      previous.rows.some(
+        (p) =>
+          p.key === r.key &&
+          (p.shortLimit ?? floor) === (r.floor5 ?? floor) &&
+          (p.weekLimit ?? floor) === (r.floor7 ?? floor),
+      ),
+    )
   )
     return {};
   const candidates = available
@@ -72,13 +87,7 @@ async function apply(data, rows, floor, route, refresh) {
   const owned = Object.values(current.accounts).filter((a) => a.tags.includes(marker));
   const keep =
     enabled &&
-    owned.find((a) =>
-      live.some(
-        (r) =>
-          r.key === a.accountKey &&
-          (!r.valid || (r.ready && r.short > floor && (r.week < 0 || r.week > floor))),
-      ),
-    );
+    owned.find((a) => live.some((r) => r.key === a.accountKey && (!r.valid || bounds(floor).usable(r))));
   const key = keep?.accountKey ?? decision.pick;
   if (owned.length !== (key ? 1 : 0) || owned[0]?.accountKey !== key) {
     await p.update((store) => {

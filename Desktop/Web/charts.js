@@ -118,7 +118,7 @@ const timeline = (() => {
     const channels = slice(Number(el.dataset.account), start, now);
     const times = new Set();
     Object.assign(view, { channels, start, x, period, width: w, right, gap });
-    g.font = '450 12px Geist,"Segoe UI",sans-serif';
+    g.font = '500 12px "Public Sans","Segoe UI",sans-serif';
     g.lineWidth = 1;
     g.textBaseline = "middle";
     g.fillStyle = color("muted");

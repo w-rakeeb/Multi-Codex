@@ -24,6 +24,7 @@ using F = System.Windows.Forms;
 record Options
 {
     public string Theme { get; set; } = "Graphite";
+    public string BackgroundHex { get; set; } = "";
     public int RefreshSeconds { get; set; } = 15;
     public bool Live { get; set; } = true;
     public bool Tray { get; set; } = true;
@@ -278,6 +279,8 @@ partial class Relay : Window
                     var next = param.Deserialize<Options>(Json)!;
                     if (!new[] { 15, 30, 60, 120, 300, 600, 0 }.Contains(next.RefreshSeconds) || !CanvasColors.ContainsKey(next.Theme)) return;
                     bool reset = prefs.RefreshSeconds != next.RefreshSeconds;
+                    if (!ValidCanvas(next.BackgroundHex)) return;
+                    prefs.BackgroundHex = next.BackgroundHex;
                     prefs.Live = next.Live; prefs.Theme = next.Theme; SetFrameTheme(); prefs.Motion = next.Motion; prefs.Overnight = next.Overnight; prefs.Alerts = next.Alerts; prefs.Tray = next.Tray; prefs.Background = next.Background; prefs.StartMinimized = next.StartMinimized; prefs.PreferReset = next.PreferReset; prefs.RefreshSeconds = next.RefreshSeconds;
                     Save(prefs); if (reset) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L; OptionsChanged(); return;
                 }
@@ -323,6 +326,7 @@ partial class Relay : Window
             case "status": await Run(op); return;
             case "refresh": await RefreshAll(); return;
             case "order":
+            case "seatThreshold":
             case "threshold":
             case "use":
             case "useAuto":

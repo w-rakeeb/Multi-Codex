@@ -5,11 +5,14 @@ function load() {
   const db = read(rulesFile, { version: 1, accounts: {} });
   if (
     db.version !== 1 ||
+    (db.defaultFloor != null &&
+      (!Number.isInteger(db.defaultFloor) || db.defaultFloor < 1 || db.defaultFloor > 99)) ||
     !db.accounts ||
     Array.isArray(db.accounts) ||
     Object.entries(db.accounts).some(
       ([ref, x]) =>
         !isRef(ref) ||
+        (x?.customThreshold != null && typeof x.customThreshold !== "boolean") ||
         x.accountKey !== ref ||
         !Array.isArray(x.tags) ||
         x.tags.some((t) => typeof t !== "string") ||

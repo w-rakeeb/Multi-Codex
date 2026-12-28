@@ -53,8 +53,9 @@ async function describe(rows, data) {
       (!q.secondary || r.week >= 0);
     r.excluded = !!ours;
     r.manualAccess = !!x?.tags.includes(manual);
-    r.floor5 = x?.minRemainingPercent5h ?? 5;
-    r.floor7 = x?.minRemainingPercent7d ?? 5;
+    r.floor5 = x?.minRemainingPercent5h ?? store.defaultFloor ?? 5;
+    r.floor7 = x?.minRemainingPercent7d ?? store.defaultFloor ?? 5;
+    r.customThreshold = x?.customThreshold === true;
     r.rank = num(x, rank) || 1;
     r.position = num(x, slot) || num(x, rank) || r.id + 1;
     r.holding = !!x?.tags.includes(hold) && x.priority === 0;

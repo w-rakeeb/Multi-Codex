@@ -95,7 +95,11 @@ async function main(op, num) {
       }
   } else if (op === "threshold") {
     await threshold.set(Number(num));
-    message = "Switching threshold saved for both usage windows.";
+    message = "Default saved. Custom workspace thresholds are unchanged.";
+  } else if (op === "seatThreshold") {
+    const { ref, value } = JSON.parse(num);
+    await threshold.setFor(ref, value);
+    message = value === null ? "Workspace now uses the default." : "Workspace threshold saved.";
   } else if (op === "automatic") {
     if ((await route()) !== "Connected") throw Error("Reconnect before enabling automatic switching.");
     if (!(await limits()).accounts.some((a) => a.enabled)) throw Error("No enabled workspaces available.");
@@ -239,6 +243,7 @@ async function answer(op, num, stream = false) {
       fs.existsSync(rosterFile) &&
       [
         "threshold",
+        "seatThreshold",
         "order",
         "use",
         "useAuto",

@@ -50,6 +50,8 @@ Windows draws the border, title bar and window buttons. Drag any edge or corner 
 
 ## Preview a theme
 
+Use **Settings → Appearance → Custom hex** for a six-digit hex value. The window and title bar follow this color. **Use theme color** clears it.
+
 In **Settings → Appearance**, choose **History** to see your six-hour chart or **Workspaces** to compare current allowances. Hover over a palette or use the arrow keys to preview it. Click or press Enter to apply it. Your selection is saved locally.
 
 Choose Graphite, Midnight, Forest, Paper, Presence, Tide or Aubergine. Presence uses the neutral dark palette from Codex Presence. Tide pairs a deep blue background with sea green and peach. Aubergine uses plum with rose and gold.
@@ -64,7 +66,7 @@ Choose Graphite, Midnight, Forest, Paper, Presence, Tide or Aubergine. Presence 
 | **Unpin** | Resumes Auto. **Use in Auto** resumes Auto on a different eligible workspace in one step. |
 | **Auto** switch in a row | Includes or skips just this workspace. Skipped accounts remain available for manual pinning. Keep at least one enabled workspace in Auto. |
 | **Automatic** above the list | Controls automatic switching across projects. Turning it off pins the selected workspace. |
-| **Switch at** | Changes the threshold for both windows. The default is 5% remaining. The router can move on as soon as either window reaches that value. |
+| **Switch at** | Choose **Default** to change the shared 5% threshold or select a row’s percentage for a 1–99% override. **Use default** clears that override. Overrides follow the saved login through reordering and renaming and apply to both windows. The router can move on as soon as either window reaches that value. |
 
 The router makes a decision on each **new request**. It cannot transfer an in-flight request, replay interrupted work or change the account shown by the desktop login. **Last used** comes from the router. **Next request** shows a requested priority before the router confirms use. Health checks, cooldowns and available usage still apply. Only workspaces with fresh allowance above the threshold can be selected.
 
@@ -107,7 +109,7 @@ Use PowerShell 7 on Windows x64, .NET SDK 8, and Node.js 24 with npm.
 ./build.ps1
 ```
 
-The build installs the pinned WebSocket transport without package scripts, runs isolated engine tests, checks the bundled Node runtime and publishes a self-contained Windows host and ZIP in **build**. The web interface, Geist and Phosphor icons are embedded in the desktop assembly. Runtime and asset notices ship with the package.
+The build installs the pinned WebSocket transport without package scripts, runs isolated engine tests, checks the bundled Node runtime and publishes a self-contained Windows host and ZIP in **build**. The web interface, Public Sans, Manrope and Lucide icons are embedded in the desktop assembly. Runtime and asset notices ship with the package.
 
 To test local reset times, run `./Tests/reset-clock.ps1 -AssemblyPath` followed by the path to the built **Multi Codex.dll** in PowerShell 7. The test leaves Windows settings unchanged.
 
@@ -120,6 +122,6 @@ $env:DPI = '1.5'
 node Tests/interface.cjs
 ~~~
 
-The app uses [ws](https://github.com/websockets/ws) for WebSocket framing. It embeds [Geist](https://github.com/vercel/geist-font) and [Phosphor](https://github.com/phosphor-icons/core). Their licenses are in **Media** and in the release notices.
+The app uses [ws](https://github.com/websockets/ws) for WebSocket framing. It embeds [Public Sans](https://github.com/uswds/public-sans), [Manrope](https://github.com/sharanda/manrope) and [Lucide](https://github.com/lucide-icons/lucide). Their licenses are in **Media** and in the release notices.
 
 Multi Codex is independent software and is not affiliated with OpenAI.

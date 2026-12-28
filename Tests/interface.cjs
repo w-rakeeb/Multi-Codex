@@ -181,7 +181,18 @@ const meta = {
               receiveQA({ type: "data", data: structuredClone(data) });
               receiveQA({ type: "tick", left: 12, night: false });
             }
-            if (["order", "switch", "use", "useAuto", "resume", "automatic", "threshold"].includes(m.op)) {
+            if (
+              [
+                "order",
+                "switch",
+                "use",
+                "useAuto",
+                "resume",
+                "automatic",
+                "threshold",
+                "seatThreshold",
+              ].includes(m.op)
+            ) {
               receiveQA({ type: "busy", action: m.op });
               const id = Number(String(m.val).split(":")[0]);
               if (m.op === "order")
@@ -192,6 +203,11 @@ const meta = {
               if (m.op === "switch") data.pin = id;
               if (m.op === "automatic" || m.op === "useAuto") data.pin = -1;
               if (m.op === "threshold") data.threshold = m.val;
+              if (m.op === "seatThreshold") {
+                const row = data.rows.find((r) => r.ref === m.val.ref);
+                row.customThreshold = m.val.value !== null;
+                row.floor5 = row.floor7 = m.val.value ?? data.threshold;
+              }
               if (["switch", "use", "useAuto", "resume"].includes(m.op))
                 data.rows.forEach(
                   (r, i) => (r.preferred = (m.op === "useAuto" || m.op === "use") && i === id),
@@ -342,6 +358,15 @@ const meta = {
     await p.fill("#field", "8");
     await p.keyboard.press("Enter");
     assert.equal((await action("threshold")).val, 8);
+    const ref0 = "a".repeat(23) + "0";
+    await click("seatThreshold:0");
+    await p.fill("#field", "50");
+    await p.keyboard.press("Enter");
+    assert.deepEqual((await action("seatThreshold")).val, { ref: ref0, value: 50 });
+    assert.equal(await p.locator('[data-op="seatThreshold:0"]').first().innerText(), "50%");
+    await click("seatThreshold:0");
+    await click("inherit:" + ref0);
+    assert.deepEqual((await action("seatThreshold")).val, { ref: ref0, value: null });
     await click("scope");
     await click("scopeSet:Excluded");
     assert.deepStrictEqual(await order(), [1]);
@@ -386,6 +411,20 @@ const meta = {
     await checkLogo(".previewAccount", 1);
     assert.equal(await p.locator(".themeOption").count(), 7);
     const canvas = p.locator("html");
+    await click("editColor");
+    await p.fill("#field", "xyz");
+    await click("saveColor");
+    assert(await p.locator("#dialog").isVisible());
+    await p.fill("#field", "181b20");
+    await click("saveColor");
+    assert.equal((await action("settings")).val.BackgroundHex, "#181B20");
+    assert.equal(
+      await canvas.evaluate((el) => getComputedStyle(el).getPropertyValue("--bg").trim()),
+      "#181B20",
+    );
+    await click("editColor");
+    await click("defaultColor");
+    assert.equal((await action("settings")).val.BackgroundHex, "");
     const beforeTheme = await canvas.getAttribute("data-theme");
     const sentPrefs = () => p.evaluate(() => sent.filter((m) => m.op === "settings").length);
     const beforePreview = await sentPrefs();

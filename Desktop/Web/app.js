@@ -107,6 +107,44 @@ const group = () =>
   [...d.rows].sort((a, b) => (a.position || a.id + 1) - (b.position || b.id + 1) || a.id - b.id);
 const inOrder = () => d.rows.some((r) => r.rank > 1);
 const thresholdText = () => (d.threshold > 0 ? d.threshold + "%" : "Custom");
+function switchLimit(r) {
+  const floor = r.floor5 ?? d.threshold;
+  const custom = r.customThreshold || floor !== d.threshold || (r.floor7 ?? floor) !== floor;
+  const value = (r.floor7 ?? floor) === floor ? floor + "%" : "Mixed";
+  return btn(
+    "seatThreshold:" + r.id,
+    "<span>" + value + "</span>" + icon("down"),
+    "",
+    "switchLimit" + (custom ? " custom" : ""),
+    "Switch at " + value + " for " + label(r.id) + (custom ? " (custom)" : " (default)"),
+    meta.watch,
+  );
+}
+function limitEditor(r) {
+  if (meta.watch) return handoff();
+  const account = r ? esc(label(r.id)) : "";
+  const n = r ? (r.floor5 ?? d.threshold) : d.threshold;
+  const title = r ? "Switch at · " + label(r.id) : "Default switch threshold";
+  const hint = r
+    ? "Auto moves on when either allowance for <b>" + account + "</b> reaches this level."
+    : "Applies to both usage windows. Workspaces with a custom value keep their own threshold.";
+  const reset = r ? btn("inherit:" + r.ref, "Use default (" + thresholdText() + ")", "", "link") : "";
+  modal(
+    title,
+    "<p>" +
+      hint +
+      '</p><label class="limitField">Remaining allowance<span><input id="field" type="number" inputmode="numeric" required min="1" max="99" step="1" value="' +
+      n +
+      '">%</span></label>' +
+      '<div class="actionRow limitActions">' +
+      reset +
+      grow +
+      btn("dismiss", "Cancel") +
+      btn(r ? "saveLimit:" + r.ref : "applyThreshold", "Save", "", "primary") +
+      "</div>",
+  );
+  $("#field").select();
+}
 const find = (id) => d.rows.find((r) => r.id === id);
 const last = () => find(d.routed);
 const connected = () => d.route === "Connected";
@@ -290,10 +328,10 @@ function row(r, i) {
     isActive = connected() && (auto() ? r.id === d.routed && ready(r) : d.pin === r.id);
   const mark = text ? `<span class="tag ${tone}">${text}</span>` : "";
   const handle = `<button class="handle" data-op="move:${r.id}" aria-label="Move ${esc(name)}, position ${i + 1}" title="Drag to reorder, click for options, or use Alt + ↑ / ↓">${icon("sortable")}<span>${i + 1}</span></button>`;
-  const seat = includeToggle(r);
+  const seat = switchLimit(r) + includeToggle(r);
   return `<div class="account cols ${isActive ? "active" : ""} ${r.excluded || r.disabled ? "off" : ""}" role="listitem" data-id="${r.id}">
   ${handle}<button class="person" data-op="details:${r.id}" aria-label="Details for ${esc(name)}">${person(r, mark)}</button>
-  <div class="pair">${meter(r, "short")}${meter(r, "week")}</div><div class="seat"><span class="autoLabel">Auto</span>${seat}</div>
+  <div class="pair">${meter(r, "short")}${meter(r, "week")}</div><div class="seat">${seat}</div>
   ${actions(r)}</div>`;
 }
 // Keep the secondary lists out of the live DOM at ordinary window sizes.
@@ -318,15 +356,15 @@ function home() {
       : "";
   const tools = `<div class="toolbar titleline">
  <button class="filter" data-op="scope" aria-label="Filter workspaces, ${title}"><strong>${title}</strong> <span>${visible.length}</span>${icon("down")}</button>
- ${ib("signin", "plus", "Add workspace")}${grow}
+ ${grow}
  ${btn("ordering", "<span>" + (inOrder() ? "In order" : "Adaptive") + "</span>" + icon("down"), "sort", "quiet", "Change account order")}
- ${btn("threshold", "<span>Switch at </span>" + thresholdText(), "sliders-horizontal", "quiet", "Change switching threshold")}
- <span class="split"></span><button class="master" role="switch" data-op="toggle:automatic" aria-checked="${auto()}" aria-label="Automatic switching" title="${auto() ? "Turn off Auto and pin the current workspace" : "Unpin and resume Auto"}"><span>${auto() ? "Automatic" : "Pinned"}</span><b>Auto</b><i class="toggle"></i></button></div>`;
+ ${btn("threshold", "<span>Default </span>" + thresholdText(), "sliders-horizontal", "quiet", "Change switching threshold")}
+ <span class="split"></span><button class="master" role="switch" data-op="toggle:automatic" aria-checked="${auto()}" aria-label="Automatic switching" title="${auto() ? "Turn off Auto and pin the current workspace" : "Unpin and resume Auto"}"><span>${auto() ? "Automatic" : "Pinned"}</span><b>Auto</b><i class="toggle"></i></button>${btn("signin", "<span>Add workspace</span>", "plus", "newWorkspace", "Add workspace")}</div>`;
   return (
     warn +
     hero(current()) +
     `<section class="accounts">${tools}
- <div class="cols tableHead"><span>Order</span><span>Workspace</span><span>5-hour remaining</span><span>Weekly remaining</span><span>Auto</span><span>Actions</span></div>
+ <div class="cols tableHead"><span>Order</span><span>Workspace</span><span>5-hour remaining</span><span>Weekly remaining</span><span class="switchHeading"><span>Switch at</span><span>Auto</span></span><span>Actions</span></div>
  <div class="roster" role="list" aria-label="Workspaces">${rows || '<div class="empty">No workspaces in this view.' + btn("scopeSet:All", "Show all", "", "link") + "</div>"}</div></section>${tall.matches ? `<div class="extras">${overviewExtras()}</div>` : ""}`
   );
 }
@@ -531,7 +569,7 @@ function detailBody(r) {
   return `<div class="detailHead"><div class="figures">${rate(r, "short")}${rate(r, "week")}</div>${grow}${actions(r, true)}</div>
  ${plot(r.id, true)}
  <div class="resetTimes"><span>5-hour reset <strong>${fmt(r.shortReset)}</strong></span><span>Weekly reset <strong>${fmt(r.weekReset)}</strong></span></div>
- <div class="titleline">${includeToggle(r)} Include in Auto ${grow}${btn("rename:" + r.id, "Rename", "", "outline")}</div>
+ <div class="titleline accountOptions">${includeToggle(r)} Include in Auto ${grow}<span>Switch at</span>${switchLimit(r)}${btn("rename:" + r.id, "Rename", "", "outline")}</div>
  ${meta.watch ? "" : '<div class="profileSession">' + btn("reauth:" + r.id, "Sign in again", "log-in", "outline") + grow + btn("removeProfile:" + r.id, "Remove", "", "danger") + "</div>"}`;
 }
 function detail(id) {
@@ -555,7 +593,9 @@ function change(op, value, feedback = "") {
   if (pending) return toast("Finishing the previous change…");
   const target = (op === "use" || op === "useAuto" || op === "switch") && find(value);
   if (target?.ref) value = String(target.id) + ":" + target.ref;
-  if (["switch", "automatic", "order", "use", "useAuto", "resume", "threshold"].includes(op)) {
+  if (
+    ["switch", "automatic", "order", "use", "useAuto", "resume", "threshold", "seatThreshold"].includes(op)
+  ) {
     pending = {
       op,
       selector: {
@@ -575,6 +615,7 @@ function change(op, value, feedback = "") {
           order: "Saving order…",
           resume: "Clearing priority…",
           threshold: "Saving threshold…",
+          seatThreshold: "Saving workspace threshold…",
         }[op],
     };
     header();
@@ -687,12 +728,17 @@ function invoke(s, anchor) {
   const [op, v, extra] = s.split(":"),
     id = Number(v);
   const field = $("#field")?.value?.trim();
-  if (op === "applyThreshold" && (!/^\d{1,2}$/.test(field) || Number(field) < 1)) {
+  if (["applyThreshold", "saveLimit"].includes(op) && (!/^\d{1,2}$/.test(field) || Number(field) < 1)) {
     toast("Use a whole percentage from 1 to 99.");
     $("#field").reportValidity();
     return;
   }
 
+  if (op === "saveColor" && !normalizeHex(field)) {
+    toast("Enter six hexadecimal digits, for example #181B20.");
+    $("#field").focus();
+    return;
+  }
   if (op === "saveName" && !field) {
     toast("Enter a workspace name.");
     $("#field").focus();
@@ -746,12 +792,27 @@ function invoke(s, anchor) {
         draw();
       }
       return;
+    case "editColor":
+      return editColor();
+    case "saveColor":
+      prefs.BackgroundHex = normalizeHex(field);
+      applyCanvas();
+      savePrefs();
+      draw();
+      return;
+    case "defaultColor":
+      prefs.BackgroundHex = "";
+      applyCanvas();
+      savePrefs();
+      draw();
+      return;
     case "theme":
       if (!themes.includes(v)) return;
-      if (prefs.Theme === v) return previewColor(v);
+      if (prefs.Theme === v && !prefs.BackgroundHex) return previewColor(v);
+      prefs.BackgroundHex = "";
       previewing = null;
       prefs.Theme = v;
-      document.documentElement.dataset.theme = v;
+      applyCanvas();
       savePrefs();
       draw();
       return;
@@ -781,12 +842,14 @@ function invoke(s, anchor) {
     case "resume":
       return change("resume");
     case "threshold":
-      modal(
-        "Switching threshold",
-        `<p>Auto switches when either allowance reaches this level or lower. This setting applies to every workspace.</p><label class="setting">Remaining percentage<input id="field" type="number" required min="1" max="99" step="1" value="${d.threshold > 0 ? d.threshold : 5}"></label>` +
-          footer("applyThreshold", "Save threshold"),
-      );
-      $("#field").select();
+      return limitEditor();
+    case "seatThreshold":
+      if (find(id)) limitEditor(find(id));
+      return;
+    case "saveLimit":
+    case "inherit":
+      if (!d.rows.some((r) => r.ref === v)) return toast("Workspace changed. Refresh and retry.");
+      change("seatThreshold", { ref: v, value: op === "inherit" ? null : Number(field) });
       return;
     case "applyThreshold":
       change("threshold", Number(field));
@@ -1182,7 +1245,7 @@ function receive(m) {
       const changed = JSON.stringify(meta) !== JSON.stringify(m);
       meta = m;
       prefs = m.prefs;
-      document.documentElement.dataset.theme = prefs.Theme;
+      applyCanvas();
       document.documentElement.dataset.motion = prefs.Motion && meta.motion ? "on" : "off";
       if (changed) draw();
       break;

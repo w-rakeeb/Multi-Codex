@@ -1,12 +1,12 @@
 @font-face {
-  font-family: Geist;
-  src: url(geist.woff2) format("woff2");
+  font-family: "Public Sans";
+  src: url(public.woff2) format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
-  font-family: Geist;
-  src: url(geist-ext.woff2) format("woff2");
+  font-family: "Public Sans";
+  src: url(public-ext.woff2) format("woff2");
   font-weight: 100 900;
   font-display: swap;
   unicode-range: U+0100-024F, U+1E00-1EFF;
@@ -167,10 +167,10 @@
   --shade: color-mix(in srgb, var(--bg) 70%, transparent);
   --subtext: 13px;
   font:
-    14px/1.45 Geist,
+    14px/1.45 "Public Sans",
     "Segoe UI",
     sans-serif;
-  letter-spacing: -0.012em;
+  letter-spacing: 0;
   font-synthesis: none;
   color: var(--ink);
   background: var(--bg);

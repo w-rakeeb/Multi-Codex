@@ -58,7 +58,11 @@ function convert(folder, protect) {
     ) &&
     new Set(rows.map((r) => r.ref)).size === rows.length &&
     new Set(rows.map((r) => r.position)).size === rows.length;
-  const rules = { version: 1, accounts: {} };
+  const rules = {
+    version: 1,
+    defaultFloor: validFloor(sample?.threshold) ? sample.threshold : 5,
+    accounts: {},
+  };
   const accounts = credentials.map((g, i) => {
     const old = db.accounts[i],
       row = accurate ? rows[i] : {};
@@ -70,6 +74,8 @@ function convert(folder, protect) {
     const p = policy.rule(ref, validFloor(sample?.threshold) ? sample.threshold : 5);
     if (validFloor(row.floor5)) p.minRemainingPercent5h = row.floor5;
     if (validFloor(row.floor7)) p.minRemainingPercent7d = row.floor7;
+    p.customThreshold =
+      p.minRemainingPercent5h !== rules.defaultFloor || p.minRemainingPercent7d !== rules.defaultFloor;
     const rank = row.rank || 1;
     p.priority = rank;
     p.tags.push("switcher-rank-" + rank, "switcher-slot-" + (row.position || i + 1));

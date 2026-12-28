@@ -1,0 +1,657 @@
+/* Set the reading face and data face independently. Keep figures aligned as values change. */
+@font-face {
+  font-family: Manrope;
+  src: url(manrope.woff2) format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Manrope;
+  src: url(manrope-ext.woff2) format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0100-024F, U+1E00-1EFF;
+}
+body,
+button,
+input,
+select {
+  font-family: "Public Sans", "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  font-kerning: normal;
+  font-variant-numeric: tabular-nums;
+}
+body {
+  font-weight: 450;
+  text-rendering: auto;
+}
+h1,
+h2,
+.feature h1,
+.rate strong,
+.toolbar .filter strong,
+.sections h1,
+.records h1 {
+  font-family: Manrope, "Segoe UI", sans-serif;
+  font-weight: 690;
+  letter-spacing: -0.027em;
+}
+.rate strong {
+  font-weight: 660;
+  letter-spacing: -0.036em;
+}
+.feature h1 {
+  font-weight: 700;
+}
+.toolbar .filter strong {
+  font-size: inherit;
+}
+button,
+.outline,
+.tabs button.on,
+#nav button,
+.account .person,
+.account button.use,
+.account .pinBtn {
+  box-shadow: none;
+}
+button:focus-visible {
+  outline: 2px solid var(--short);
+  outline-offset: 2px;
+}
+button .ico,
+#nav .ico,
+#tools .ico,
+.sections .ico {
+  width: 17px;
+  height: 17px;
+}
+button .ico {
+  overflow: visible;
+}
+#nav button,
+.sections button,
+#tools button {
+  font-weight: 510;
+}
+#nav button.on,
+.sections button.on {
+  font-weight: 640;
+}
+#nav button,
+#tools button {
+  gap: 8px;
+}
+#nav button.on::after {
+  height: 2px;
+}
+#tools #clock {
+  min-width: 3.2ch;
+}
+#tools #refresh {
+  padding-inline: 10px;
+}
+#tools #prefs {
+  padding-inline: 10px;
+}
+.account .identity strong,
+.sequence .identity strong {
+  font-weight: 620;
+  letter-spacing: -0.012em;
+}
+.identity small,
+.meter .time,
+.meter time,
+.tag,
+.seqHead,
+.tableHead {
+  font-weight: 465;
+  letter-spacing: 0;
+}
+.meter b {
+  font-weight: 650;
+}
+.account .meter .track {
+  border-radius: 3px;
+  height: 5px;
+}
+.account .meter .floor {
+  width: 2px;
+}
+.account .use {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-weight: 570;
+  border-radius: 7px;
+}
+.account .use:not(:disabled):hover,
+.account .pinBtn:not(:disabled):hover {
+  background: var(--raise);
+  border-color: var(--subtle);
+}
+.account .use:disabled {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+  opacity: 0.58;
+}
+.account .pinBtn {
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.account .pinBtn.pinned,
+.account .use.priority {
+  color: var(--short);
+  border-color: var(--border);
+}
+.toolbar .newWorkspace {
+  margin-left: 12px;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 13px 0 10px;
+  font-size: 13.5px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 8px;
+  font-weight: 610;
+}
+.toolbar .newWorkspace:hover {
+  background: color-mix(in srgb, var(--ink) 88%, var(--bg));
+  color: var(--bg);
+}
+.toolbar .master {
+  padding-inline: 4px;
+  gap: 9px;
+}
+.toolbar .filter span {
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 550;
+}
+.toolbar .quiet {
+  gap: 7px;
+}
+.toolbar .filter .ico,
+.toolbar .quiet .ico:last-child {
+  width: 14px;
+  height: 14px;
+}
+.toolbar .quiet .ico:first-child {
+  width: 16px;
+  height: 16px;
+}
+.account.cols .seat,
+.sequence .seat,
+.switchHeading {
+  display: grid;
+  grid-template-columns: 65px minmax(34px, 1fr);
+  gap: 9px;
+  align-items: center;
+  justify-items: center;
+}
+button.switchLimit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 58px;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 525;
+  min-height: 33px;
+  padding: 0 5px;
+  color: var(--muted-ink);
+  border-radius: 7px;
+}
+button.switchLimit .ico {
+  width: 13px;
+  height: 13px;
+  color: var(--subtle);
+}
+button.switchLimit:hover,
+button.switchLimit:focus-visible {
+  color: var(--ink);
+  background: var(--raise);
+}
+button.switchLimit.custom {
+  color: var(--short);
+  font-weight: 660;
+  background: color-mix(in srgb, var(--short) 11%, var(--bg));
+}
+.switchHeading > span,
+.switchHeading > span:nth-child(1) {
+  white-space: nowrap;
+  text-align: center;
+}
+.account .handle .ico {
+  width: 15px;
+  height: 16px;
+}
+.sequence {
+  grid-template-columns: 42px minmax(122px, 1fr) minmax(98px, 0.48fr) 34px 34px 122px;
+}
+.sequence .membership,
+.sequence .position,
+.seqHead {
+  font-size: 13px;
+}
+.seqHead .switchHeading > span {
+  display: inline;
+}
+.accountOptions {
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.accountOptions button.switchLimit {
+  border: 1px solid var(--border);
+  margin-right: 9px;
+}
+#dialog .limitField {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 550;
+  margin: 19px 0 22px;
+}
+.limitField > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+#dialog .limitField input {
+  max-width: 118px;
+  min-height: 38px;
+  font-size: 16px;
+  font-weight: 540;
+  text-align: center;
+  border-radius: 8px;
+  margin: 0;
+}
+#dialog .limitField input[type="number"] {
+  max-width: 82px;
+}
+#dialog .limitActions {
+  gap: 7px;
+  flex-wrap: wrap;
+}
+#dialog .limitActions .link {
+  padding-left: 0;
+}
+#dialog .limitField input[aria-invalid="true"] {
+  border-color: var(--low);
+}
+.swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--subtle);
+  border-radius: 5px;
+  background: var(--bg);
+}
+.colorButton {
+  gap: 8px;
+}
+:root[data-custom] body {
+  color: var(--canvasText);
+  --line: var(--canvasLine);
+}
+:root[data-custom]
+  :is(
+    #bar,
+    #foot,
+    .toolbar,
+    .tableHead,
+    .hero,
+    .sections,
+    .settingsBody,
+    .meter,
+    .tag,
+    .account,
+    .records,
+    .time,
+    .identity
+  ) {
+  --ink: var(--canvasText);
+  --subtle: var(--canvasSub);
+  --muted: var(--canvasSub);
+  --muted-ink: var(--canvasSub);
+}
+:root[data-custom] :is(.themePreview, .themeOption, .paletteBand) {
+  color: var(--ink);
+}
+:root[data-custom]
+  :is(
+    .account.active,
+    .account:hover,
+    .sections button.on,
+    #prefs.on,
+    .account .use,
+    .tabs button.on,
+    .outline,
+    .themeOption,
+    button:hover,
+    button.switchLimit,
+    select
+  ) {
+  color: var(--ink);
+}
+:root[data-custom] #page .account.active::before,
+:root[data-custom] #page .account:hover::before {
+  background: color-mix(in srgb, var(--canvasText) 7%, var(--bg));
+}
+:root[data-custom] #page .account .use {
+  color: var(--baseText, var(--ink));
+}
+:root[data-custom] :is(dialog, #pop, #notice) {
+  color: var(--ink);
+}
+@media (min-width: 741px) {
+  .accounts .cols {
+    grid-template-columns: 44px minmax(168px, 1.02fr) minmax(114px, 1fr) minmax(114px, 1fr) 118px 128px;
+    column-gap: clamp(12px, 1.75vw, 32px);
+  }
+  .tableHead,
+  .meter .time,
+  .identity small,
+  .tag,
+  .meter time {
+    font-size: 13px;
+  }
+  .tableHead {
+    height: 36px;
+    font-weight: 520;
+  }
+  .account .rowActions {
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  .account .use {
+    min-width: 86px;
+    padding: 0 9px;
+  }
+  .account .pinBtn {
+    width: 34px;
+    height: 34px;
+  }
+  .account .meter b {
+    font-size: 14.5px;
+  }
+  .account .handle {
+    font-size: 13px;
+  }
+}
+@media (min-width: 1300px) {
+  .accounts .cols {
+    grid-template-columns: 54px minmax(223px, 1.1fr) minmax(195px, 1fr) minmax(195px, 1fr) 135px 140px;
+  }
+  .account .identity strong {
+    font-size: 16px;
+  }
+  .account .use,
+  .toolbar .quiet,
+  .toolbar .master,
+  .toolbar .newWorkspace {
+    font-size: 14px;
+  }
+  .account .use {
+    min-width: 96px;
+  }
+  .account .meter b {
+    font-size: 15px;
+  }
+}
+@media (max-width: 1019px) {
+  .toolbar button.newWorkspace {
+    margin-left: 7px;
+    padding: 0;
+    min-width: 32px;
+    width: 32px;
+    min-height: 32px;
+  }
+  .toolbar button.newWorkspace span {
+    display: none;
+  }
+  .toolbar button.newWorkspace .ico {
+    width: 18px;
+    height: 18px;
+  }
+  .sequence {
+    grid-template-columns: 34px minmax(125px, 1fr) 104px 30px 30px 108px;
+    column-gap: 3px;
+  }
+}
+@media (min-width: 741px) and (max-width: 925px) {
+  .accounts .cols {
+    grid-template-columns: 31px minmax(147px, 1.12fr) minmax(108px, 1fr) minmax(108px, 1fr) 96px 109px;
+    column-gap: 10px;
+  }
+  .account.cols .seat,
+  .switchHeading {
+    grid-template-columns: 55px 34px;
+    gap: 6px;
+  }
+  .account .use {
+    min-width: 72px;
+    padding: 0 5px;
+    font-size: 12.5px;
+  }
+  .account .pinBtn {
+    width: 29px;
+  }
+  .account .rowActions {
+    gap: 2px;
+  }
+  .tableHead,
+  .identity small,
+  .meter .time,
+  .tag {
+    font-size: 12px;
+  }
+  .account .meter b {
+    font-size: 13px;
+  }
+  .account .identity strong {
+    font-size: 14px;
+  }
+  .account button.switchLimit {
+    min-width: 50px;
+  }
+}
+@media (max-width: 870px) {
+  .sequence {
+    grid-template-columns: 32px minmax(110px, 1fr) 31px 31px 107px;
+    gap: 3px;
+  }
+  .sequence .membership,
+  .seqHead > span:nth-child(3) {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  #bar,
+  #foot {
+    padding-inline: 16px;
+  }
+  .toolbar .quiet,
+  .account .use,
+  .toolbar .master,
+  .account .meter b,
+  .account .tag,
+  .account .identity small,
+  #nav button {
+    font-size: 13px;
+  }
+  .account .identity strong {
+    font-size: 14px;
+  }
+  .account.cols .seat,
+  .sequence .seat,
+  .switchHeading {
+    grid-template-columns: 55px 32px;
+    gap: 5px;
+  }
+  .account .seat .switchLimit,
+  .sequence .seat .switchLimit {
+    font-size: 13px;
+    min-width: 49px;
+    min-height: 32px;
+  }
+  .account .seat .switchLimit .ico,
+  .sequence .seat .switchLimit .ico {
+    width: 12px;
+    height: 12px;
+  }
+  .account.cols {
+    column-gap: 7px;
+  }
+  #nav button .ico {
+    height: 15px;
+    width: 15px;
+  }
+  .toolbar .newWorkspace {
+    margin-left: 6px;
+  }
+  .toolbar .filter {
+    gap: 4px;
+  }
+  .toolbar .master {
+    gap: 5px;
+  }
+}
+@media (max-width: 520px) {
+  :root {
+    --gutter: 15px;
+  }
+  #nav button {
+    gap: 5px;
+  }
+  .accounts .toolbar {
+    gap: 2px;
+  }
+  .toolbar button.newWorkspace {
+    margin-left: 4px;
+    min-width: 29px;
+    width: 29px;
+    min-height: 29px;
+  }
+  .toolbar .quiet,
+  .toolbar button.master {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .toolbar .filter {
+    padding: 0 2px;
+    margin-left: -2px;
+    font-size: 17px;
+  }
+  .toolbar .filter span {
+    display: none;
+  }
+  .account.cols .seat {
+    grid-template-columns: 38px 29px;
+    gap: 4px;
+  }
+  .account.cols .seat button.switchLimit {
+    padding: 0;
+    min-width: 37px;
+    gap: 1px;
+    border-bottom: 1px dotted var(--subtle);
+    border-radius: 3px;
+    min-height: 28px;
+  }
+  .account .seat .switchLimit .ico {
+    display: none;
+  }
+  .account.cols .rowActions {
+    gap: 2px;
+  }
+  .account .rowActions .pinBtn {
+    width: 27px;
+    min-width: 27px;
+  }
+  .account .rowActions .use {
+    padding: 0 5px;
+    min-width: 68px;
+    font-size: 12.5px;
+  }
+  .account.cols {
+    column-gap: 5px;
+  }
+  .account .person {
+    gap: 6px;
+  }
+  .account .person .identity small,
+  .account .tag {
+    font-size: 12px;
+  }
+  .sequence {
+    grid-template-columns: 23px minmax(75px, 1fr) 27px 27px 97px;
+    gap: 2px;
+  }
+  .accountOptions {
+    gap: 5px;
+  }
+  .accountOptions .grow {
+    flex-basis: 12px;
+  }
+  #dialog .limitActions {
+    gap: 3px;
+  }
+  #dialog .limitActions button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  #dialog .limitField {
+    font-size: 13px;
+  }
+}
+@media (max-width: 420px) {
+  #nav button {
+    padding-inline: 5px;
+  }
+  #bar,
+  #foot {
+    padding-inline: 14px;
+  }
+  .toolbar .quiet[data-op="ordering"] {
+    width: 30px;
+  }
+  .toolbar .quiet[data-op="threshold"] {
+    padding-inline: 3px;
+  }
+  .toolbar .quiet[data-op="threshold"] .ico {
+    display: none;
+  }
+  .account .rowActions .use {
+    font-size: 12px;
+    min-width: 65px;
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .account .identity small:has(.tag) .plan,
+  .account .identity small .tag:before {
+    display: none;
+  }
+}
+
+body button.toggle,
+body .account .rowActions .use {
+  box-shadow: none;
+}
+@media (max-width: 420px) {
+  #bar,
+  #foot {
+    padding-inline: 17px;
+  }
+  #nav button,
+  .account .rowActions .use,
+  .account .meter b,
+  .account .identity small,
+  .account .tag,
+  .toolbar button.master,
+  .account .seat .switchLimit {
+    font-size: 13px;
+  }
+}

@@ -46,9 +46,13 @@ partial class Relay
         ["Tide"] = 0x0B1B22
     };
 
+    static bool ValidCanvas(string? hex) => hex == "" || (hex != null &&
+        System.Text.RegularExpressions.Regex.IsMatch(hex, @"\A#[0-9a-fA-F]{6}\z"));
     void SetFrameTheme()
     {
         if (prefs.Theme == null || !CanvasColors.TryGetValue(prefs.Theme, out var rgb)) { prefs.Theme = "Graphite"; rgb = CanvasColors[prefs.Theme]; }
+        if (!ValidCanvas(prefs.BackgroundHex)) prefs.BackgroundHex = "";
+        if (prefs.BackgroundHex.Length == 7) rgb = Convert.ToInt32(prefs.BackgroundHex.Substring(1), 16);
         var color = System.Drawing.Color.FromArgb(rgb >> 16, rgb >> 8 & 255, rgb & 255);
         var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
         brush.Freeze();
@@ -57,7 +61,7 @@ partial class Relay
         if (frameHandle == IntPtr.Zero) return;
 
         var contrast = SystemParameters.HighContrast;
-        var dark = !contrast && prefs.Theme != "Paper" ? 1 : 0;
+        var dark = !contrast && color.R*299 + color.G*587 + color.B*114 < 148000 ? 1 : 0;
         DwmSetWindowAttribute(frameHandle, DwmDarkMode, ref dark, sizeof(int));
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
         var caption = contrast ? SystemDefault : System.Drawing.ColorTranslator.ToWin32(color);

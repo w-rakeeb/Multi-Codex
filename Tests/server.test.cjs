@@ -291,3 +291,56 @@ test(
     }
   },
 );
+
+test("per-workspace thresholds apply at equality in either window and can return to the default", async () => {
+  const api = require("../App/GuiBridge.cjs"),
+    threshold = require("../App/Threshold.cjs");
+  const ref = list[0].ref;
+  const apply = (value) => api.answer("seatThreshold", JSON.stringify({ ref, value }));
+  for (const value of [0, -1, 1.5, 100, "50", undefined]) assert.ok((await apply(value)).error);
+  await assert.rejects(() => threshold.setFor(s.newRef(), 50));
+  for (const usage of [cache(50, 76), cache(76, 50), cache(51, 51)]) {
+    prepare([usage, cache(70), cache(80)]);
+    await apply(50);
+    await threshold.set(10);
+    const stored = rules.load().accounts;
+    assert.equal(stored[ref].minRemainingPercent5h, 50);
+    assert.equal(stored[ref].minRemainingPercent7d, 50);
+    assert.equal(stored[list[1].ref].minRemainingPercent5h, 10);
+    assert.ok((await send()).ok);
+    assert.equal(calls.at(-1).account, pathOf(usage.primary.usedPercent === 49 ? 0 : 1));
+    await apply(null);
+    assert.equal(rules.load().accounts[ref].minRemainingPercent5h, 10);
+    assert.equal(rules.load().accounts[ref].customThreshold, false);
+  }
+});
+test("explicit matching threshold survives a default change and roster reorder", async () => {
+  const t = require("../App/Threshold.cjs");
+  await t.set(5);
+  await t.setFor(list[1].ref, 5);
+  s.write(s.rosterFile, { version: 1, accounts: [list[1], list[2], list[0]], pinnedAccountIndex: null });
+  await t.set(28);
+  assert.equal(rules.load().accounts[list[1].ref].minRemainingPercent7d, 5);
+  assert.equal(rules.load().accounts[list[0].ref].minRemainingPercent7d, 28);
+});
+
+test("reset recovery waits for all individual limits and discards an old wait on threshold edits", () => {
+  const { decide } = require("../App/ResetWatch.cjs");
+  const row = {
+    valid: true,
+    ready: true,
+    updated: now,
+    short: 48,
+    week: 80,
+    shortReset: now - 1000,
+    key: "a",
+    floor5: 50,
+    floor7: 50,
+  };
+  const other = { ...row, key: "b", short: 5, floor5: 5, floor7: 5 };
+  const { wait } = decide(null, [row, other], 5, now);
+  assert.ok(wait);
+  assert.equal(decide(wait, [{ ...row, short: 99 }, other], 5, now).pick, "a");
+  assert.equal(decide(wait, [{ ...row, floor5: 45 }, other], 5, now).pick, undefined);
+  assert.equal(decide(null, [row, { ...other, short: 6 }], 5, now).wait, undefined);
+});
