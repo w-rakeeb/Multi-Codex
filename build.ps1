@@ -20,7 +20,7 @@ Invoke-WebRequest "https://nodejs.org/dist/$node/win-x64/node.exe" -OutFile "$de
 if ((Get-FileHash "$dest\Runtime\node.exe").Hash -ne $hash) { throw 'Node runtime checksum mismatch.' }
 if ((Get-AuthenticodeSignature "$dest\Runtime\node.exe").Status -ne 'Valid') { throw 'Node runtime signature could not be verified.' }
 Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$node/LICENSE" -OutFile "$dest\Runtime\LICENSE.txt"
-& "$dest\Runtime\node.exe" --test Tests/engine.test.cjs
+& "$dest\Runtime\node.exe" --test Tests/engine.test.cjs Tests/routing.test.cjs Tests/bridge.test.cjs
 if ($LASTEXITCODE) { throw 'Engine tests failed.' }
 dotnet publish Desktop/Relay.csproj -c Release -o $dest
 if ($LASTEXITCODE) { throw 'Desktop publish failed.' }

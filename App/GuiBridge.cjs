@@ -45,12 +45,32 @@ async function route() {
     return "Direct";
   return (await conn.connected()) ? "Connected" : "Offline";
 }
-async function main() {
-  const [op, num] = process.argv.slice(2);
+async function main(op, num) {
+  // Network probes run independently of this serialized local command stream.
+  const checked = op === "checked";
+  if (checked) op = "refresh";
   let message = "";
   const order = require("./Order.cjs"),
     night = require("./Night.cjs");
   if (observer) return monitor(op);
+  async function restoreAuto() {
+    if ((await threshold.read()) === 0) await threshold.set(5);
+    const prior = await limits();
+    const pinned = prior.accounts[prior.selection.pinnedIndex];
+    const visible = prior.accounts.map(row);
+    await order.describe(visible, prior);
+    if (!visible.some((r) => !r.disabled && !r.excluded)) throw Error("Include a workspace in Auto first.");
+    const previous = visible.find((r) => r.id === pinned?.index && r.excluded);
+    if (previous) await order.manualAccess(prior, previous, false);
+    try {
+      await require("./Pin.cjs").select(prior, null);
+    } catch (e) {
+      if (previous && (await limits()).selection.pinnedIndex === previous.id)
+        await order.manualAccess(prior, previous, true);
+      throw e;
+    }
+  }
+  const using = op === "use" || op === "useAuto";
   if (op === "dashboard") return night.dashboard();
   if (
     !fs.existsSync(path.join(profiles, "openai-codex-accounts.json")) &&
@@ -64,20 +84,25 @@ async function main() {
     await order.configure(num, await limits());
     message = "Workspace order saved.";
   } else if (op === "refresh") {
-    try {
-      run("check", "accounts");
-    } catch {
-      message = "Refresh failed. Showing cached usage until the next check.";
-    }
+    if (checked) {
+      if (num !== "ok") message = "Refresh failed. The last readings are shown.";
+    } else
+      try {
+        run("check", "accounts");
+      } catch {
+        message = "Refresh failed. Showing cached usage until the next check.";
+      }
   } else if (op === "threshold") {
     await threshold.set(Number(num));
     message = "Switching threshold saved for both usage windows.";
   } else if (op === "automatic") {
     if ((await route()) !== "Connected") throw Error("Reconnect before enabling automatic switching.");
     if (!(await limits()).accounts.some((a) => a.enabled)) throw Error("No enabled workspaces available.");
-    if ((await threshold.read()) === 0) await threshold.set(5);
-    run("unpin");
-  } else if (op === "switch") {
+    await restoreAuto();
+  } else if (op === "resume") {
+    await order.prefer(await limits(), null);
+    message = "Resumed automatic order.";
+  } else if (op === "switch" || using) {
     const [index, reference] = String(num).split(":");
     if (!/^\d+$/.test(index) || (await route()) !== "Connected") throw Error("Reconnect before switching.");
     const targetAt = async () => {
@@ -90,17 +115,41 @@ async function main() {
       return target;
     };
     let target = await targetAt();
+    if (using && target.excluded) throw Error("Include the workspace in Auto first.");
     if (!fresh(target) || !target.valid) {
       run("check", "accounts");
       target = await targetAt();
     }
-    if (!canPin(target) || (await route()) !== "Connected")
+    if (!canPin({ ...target, excluded: using && target.excluded }) || (await route()) !== "Connected")
       throw Error("No fresh allowance above the threshold. Selection unchanged.");
-    run("switch", String(target.id + 1));
-    const verified = await limits();
-    if (verified.selection.pinnedIndex !== target.id || verified.accounts[target.id]?.ref !== target.ref)
-      throw Error("Selection could not be verified. Refresh to check.");
-    message = "Workspace selected for new Codex requests.";
+    const info = await limits();
+    if (using) {
+      const resumePin = op === "useAuto";
+      await order.prefer(info, target, { resumePin });
+      if (resumePin && info.selection.pinnedIndex != null) {
+        try {
+          await restoreAuto();
+        } catch (e) {
+          await order.prefer(await limits(), null);
+          throw e;
+        }
+      }
+      message = "Auto is on. Priority lasts until the next limit or reset.";
+    } else {
+      if (target.excluded) await order.manualAccess(info, target, true);
+      try {
+        await require("./Pin.cjs").select(info, target);
+        const verified = await limits();
+        if (verified.selection.pinnedIndex !== target.id || verified.accounts[target.id]?.ref !== target.ref)
+          throw Error("Selection could not be verified. Refresh to check.");
+      } finally {
+        if (target.excluded) {
+          const latest = await limits();
+          if (latest.selection.pinnedIndex !== target.id) await order.manualAccess(latest, target, false);
+        }
+      }
+      message = "Workspace pinned. Auto is paused.";
+    }
   } else if (op === "direct") {
     conn.validatePaths();
     if ((await route()) !== "Direct") run("rotation", "unbind-app");
@@ -129,8 +178,26 @@ async function main() {
       r.valid = false;
       r.ready = false;
     }
+  if (!failed && link === "Connected") {
+    if (
+      await order.reconcile(
+        data,
+        rows,
+        Date.now(),
+        ["live", "status", "refresh"].includes(op) ? lastUsed() : -1,
+      )
+    )
+      await order.describe(rows, data);
+    if (
+      using &&
+      (data.selection.pinnedIndex != null ||
+        !rows.some((r) => r.id === Number(num.split(":")[0]) && r.preferred))
+    )
+      throw Error("Could not confirm the requested Auto selection. Refresh to check.");
+  }
   if (op !== "status" && op !== "live" && !failed) {
     const watch = await require("./ResetWatch.cjs").apply(data, rows, floor, link, op === "refresh");
+    if (rows.some((r) => r.recovered) || watch.preferred >= 0) await order.describe(rows, data);
     if (!message && watch.waiting)
       message =
         "All workspaces are at their limits. Waiting for fresh allowance before choosing a workspace.";
@@ -145,6 +212,7 @@ async function main() {
     route: link,
     threshold: floor,
     routed: lastUsed(),
+    observedAt: Date.now(),
     pin: data.selection.pinnedIndex ?? -1,
     rows,
     message,
@@ -164,18 +232,47 @@ async function main() {
   }
   return result;
 }
-main()
-  .then(enrich)
-  .then((x) => console.log(JSON.stringify(x)))
-  .catch((e) =>
-    console.log(
-      JSON.stringify({
-        error: /^[A-Z][a-z A-Z.,'-]+$/.test(e.message)
-          ? e.message
-          : "Manager unavailable. Check your installation and retry.",
-      }),
-    ),
-  );
+async function answer(op, num, stream = false) {
+  try {
+    const snapshot = await main(op, num);
+    return enrich(snapshot, op, stream);
+  } catch (e) {
+    return {
+      error: /^[A-Z][a-zA-Z .,!?-]+$/.test(e.message)
+        ? e.message
+        : "Manager unavailable. Check your installation and retry.",
+    };
+  }
+}
+async function serve() {
+  // A local, private pipe. A single reader serializes policy edits. Never replay an
+  // interrupted write automatically. EOF also ends the worker when the UI exits.
+  const lines = require("node:readline").createInterface({ input: process.stdin, crlfDelay: Infinity });
+  for await (const line of lines) {
+    let result;
+    try {
+      const { op, val } = JSON.parse(line.replace(/^\uFEFF/, ""));
+      if (typeof op !== "string" || typeof val !== "string") throw Error();
+      result = await answer(op, val, true);
+      if (op === "status" && !observer)
+        require("./Pin.cjs")
+          .load()
+          .catch(() => {});
+    } catch {
+      result = { error: "Invalid command." };
+    }
+    process.stdout.write(JSON.stringify(result) + "\n");
+  }
+}
+if (require.main === module) {
+  const [op, num] = process.argv.slice(2);
+  if (op === "--worker")
+    serve().catch(() => {
+      process.exitCode = 1;
+    });
+  else answer(op, num).then((result) => console.log(JSON.stringify(result)));
+}
+module.exports = { answer };
 
 function json(file, fallback) {
   try {
@@ -200,19 +297,18 @@ async function monitor(op) {
     failed: !!latest?.failed,
   };
 }
-function enrich(result) {
-  if (process.argv[2] === "live" && !observer)
-    return { ...result, live: true, names: shared ? json(path.join(shared, "Names.json"), []) : [] };
-  const history = json(path.join(reports, "observations.json"), {samples:[],events:[]});
-  const dash = require("./Night.cjs").dashboard(history);
+function enrich(result, op, stream) {
   const names = shared ? json(path.join(shared, "Names.json"), []) : [];
+  const base = { ...result, observer, shared: !!shared, names };
+  if (op === "live" && !observer) return { ...base, live: true };
+  if (stream && !["status", "refresh", "checked", "added"].includes(op)) return { ...base, partial: true };
+  const history = json(path.join(reports, "observations.json"), { samples: [], events: [] });
+  const dash = require("./Night.cjs").dashboard(history);
   const events = (history.events || []).slice(-300).map(({ t, kind, msg }) => ({ t, kind, msg }));
-  const series = makeSeries(history.samples || [], result.rows || []);
+  const initial = !stream || op === "status" || op === "added";
+  const series = initial ? makeSeries(history.samples || [], result.rows || []) : undefined;
   return {
-    ...result,
-    observer,
-    shared: !!shared,
-    names,
+    ...base,
     series,
     history: events,
     report: dash.report,

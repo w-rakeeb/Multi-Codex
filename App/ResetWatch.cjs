@@ -44,6 +44,7 @@ async function apply(data, rows, floor, route, refresh) {
     read(path.join(root, "GUI", "preferences.json")).PreferReset === true &&
     route === "Connected" &&
     data.selection.pinnedIndex === null &&
+    !rows.some((r) => r.preferred) &&
     floor > 0;
   const p = await import("./node_modules/codex-multi-auth/dist/lib/account-policy.js");
   const storage = read(path.join(profiles, "openai-codex-accounts.json"));

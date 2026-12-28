@@ -1,0 +1,339 @@
+"use strict";
+// Run with playwright-core and a local Chromium browser. The WebView bridge below is a fixture.
+const { chromium } = require("playwright-core"),
+  fs = require("fs"),
+  http = require("http"),
+  path = require("path"),
+  assert = require("assert");
+const dir = path.resolve(__dirname, "../Desktop/Web");
+const server = http.createServer((req, res) => {
+  const file = path.basename(req.url.split("?")[0]) || "index.html";
+  let f = path.join(dir, file);
+  if (!fs.existsSync(f)) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  res.setHeader(
+    "Content-Type",
+    { ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml" }[
+      path.extname(f)
+    ] || "text/html",
+  );
+  res.end(fs.readFileSync(f));
+});
+const now = Date.now(),
+  hour = 3600000;
+const data = {
+  route: "Connected",
+  threshold: 5,
+  routed: 0,
+  pin: -1,
+  names: ["Northstar", "Studio Lab", "Personal", "Atlas Team", "Fieldwork"],
+  rows: [
+    [64, 81],
+    [93, 72],
+    [42, 68],
+    [5, 19],
+    [0, 48],
+  ].map(([short, week], id) => ({
+    id,
+    short,
+    week,
+    plan: id === 2 ? "Plus" : "Business",
+    rank: 1,
+    ready: short > 0,
+    valid: true,
+    excluded: false,
+    disabled: false,
+    shortReset: now + hour * [2.42, 4.7, 3.34, 0.41, 1.13][id],
+    weekReset: now + hour * (63 + id * 19),
+    updated: now - 6000,
+  })),
+  report: "Last 24 hours",
+  tasks: "No scheduled tasks",
+  forecast: "Available now",
+  history: [{ kind: "reset", t: now - 500000, msg: "Workspace #2 allowance increased." }],
+  series: Array.from({ length: 360 }, (_, i) => [
+    now - (359 - i) * 60000,
+    0,
+    [
+      [
+        0,
+        i < 210
+          ? Math.max(0, Math.floor(46 - i * 0.21 - 3 * Math.sin(i / 22)))
+          : Math.floor(100 - (i - 210) * 0.23 - 2 * Math.sin((i - 210) / 10)),
+        Math.round(97 - i * 0.045),
+      ],
+    ],
+  ]),
+};
+data.rows.forEach((r, i) =>
+  Object.assign(r, {
+    position: i + 1,
+    ref: "a".repeat(23) + i,
+    shortAt: r.updated,
+    weekAt: r.updated,
+    floor5: 5,
+    floor7: 5,
+  }),
+);
+data.names = ["Northstar", "Studio Lab", "Personal", "Atlas Team", "Fieldwork"];
+data.series = data.series.map(([t, r, pts], i) => [
+  t,
+  r,
+  data.rows.map((a, j) => [
+    j,
+    j
+      ? Math.min(100, a.short + Math.round((359 - i) * 0.14))
+      : i < 100
+        ? Math.max(0, Math.floor(48 - i * 0.44))
+        : Math.round(100 - (i - 100) * 0.14 - 2 * Math.sin((i - 100) / 10)),
+    Math.min(100, Math.round(a.week + (359 - i) * 0.047)),
+  ]),
+]);
+data.series.at(-1)[2][0] = [0, 64, 81];
+data.report =
+  "Last 24 hours\n144 checks · 5 switches · 2 recoveries\n0 errors · 0 minutes offline\nTotals\n#1 23 / 18\n#2 15 / 6\n#3 49 / 20";
+data.forecast = "Workspace #1 · 3h 26m of usage at this pace\nWorkspace #2 · Insufficient recent changes";
+data.history.push({ kind: "switch", t: now - 230000, msg: "Switched to workspace #1." });
+
+const meta = {
+  type: "prefs",
+  prefs: {
+    Theme: "Midnight",
+    Names: {},
+    Live: true,
+    RefreshSeconds: 15,
+    Motion: true,
+    Overnight: true,
+    Tray: true,
+    Background: true,
+    PreferReset: true,
+    StartMinimized: true,
+  },
+  motion: true,
+  version: "4.0.0",
+  discord: false,
+  classic: false,
+  watch: false,
+};
+(async () => {
+  server.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const browser = await chromium.launch({
+    ...(process.env.BROWSER_EXE ? { executablePath: process.env.BROWSER_EXE } : { channel: "msedge" }),
+    headless: true,
+  });
+  try {
+    let p = await browser.newPage({
+      viewport: { width: 1220, height: 814 },
+      deviceScaleFactor: +process.env.DPI || 1,
+    });
+    p.setDefaultTimeout(7000);
+    const errors = [];
+    p.on("pageerror", (e) => (errors.push(e.message), console.error(e.stack)));
+    await p.addInitScript(
+      ({ data, meta }) => {
+        window.sent = [];
+        window.fixture = data;
+        window.metafixture = meta;
+        window.chrome.webview = {
+          addEventListener: (t, f) => (window.receiveQA = (x) => f({ data: x })),
+          postMessage: (m) => {
+            window.sent.push(m);
+            if (m.op === "ready") {
+              receiveQA(structuredClone(meta));
+              receiveQA({ type: "data", data: structuredClone(data) });
+              receiveQA({ type: "tick", left: 12, night: false });
+            }
+            if (["order", "switch", "use", "useAuto", "resume", "automatic", "threshold"].includes(m.op)) {
+              receiveQA({ type: "busy", action: m.op });
+              const id = Number(String(m.val).split(":")[0]);
+              if (m.op === "order")
+                m.val.forEach((it, i) => {
+                  Object.assign(data.rows[i], it);
+                  if (it.excluded) data.rows[i].preferred = false;
+                });
+              if (m.op === "switch") data.pin = id;
+              if (m.op === "automatic" || m.op === "useAuto") data.pin = -1;
+              if (m.op === "threshold") data.threshold = m.val;
+              if (["switch", "use", "useAuto", "resume"].includes(m.op))
+                data.rows.forEach(
+                  (r, i) => (r.preferred = (m.op === "useAuto" || m.op === "use") && i === id),
+                );
+              const copy = structuredClone(data);
+              delete copy.series;
+              receiveQA({ type: "data", data: { ...copy, partial: true } });
+              receiveQA({ type: "done" });
+            }
+            if (m.op === "settings") {
+              meta.prefs = m.val;
+              receiveQA(structuredClone(meta));
+            }
+            if (m.op === "updates") receiveQA({ type: "update", version: "4.0.0", notes: "Release tested" });
+          },
+        };
+      },
+      { data, meta },
+    );
+    await p.goto("http://127.0.0.1:" + server.address().port);
+
+    const click = (x) =>
+      p
+        .locator('[data-op="' + x + '"]')
+        .first()
+        .click();
+
+    const order = () => p.locator(".account").evaluateAll((rows) => rows.map((row) => +row.dataset.id));
+    const action = async (op) => p.evaluate((op) => window.sent.filter((m) => m.op === op).at(-1), op);
+    const drag = async (from, to) => {
+      const handle = await p.locator(".handle").nth(from).boundingBox();
+      const dest = await p.locator(".handle").nth(to).boundingBox();
+      const x = handle.x + 10;
+      await p.mouse.move(x, handle.y + 14);
+      await p.mouse.down();
+      await p.mouse.move(x, dest.y + 14, { steps: 8 });
+      await p.mouse.up();
+      await p.waitForTimeout(300);
+    };
+    await p.waitForSelector(".account");
+    await p.evaluate(() => window.receiveQA({ type: "probe", active: true }));
+    await drag(0, 3);
+
+    assert.deepStrictEqual(await order(), [1, 2, 3, 0, 4]);
+    assert.equal(await p.locator("#pop").isVisible(), false);
+    assert.deepStrictEqual(
+      (await action("order")).val.map((r) => r.rank),
+      [4, 1, 2, 3, 5],
+    );
+    await p.locator(".handle").nth(3).focus();
+    await p.keyboard.press("Alt+ArrowUp");
+    await p.waitForTimeout(260);
+    assert.deepStrictEqual(await order(), [1, 2, 0, 3, 4]);
+    await p.keyboard.press("Alt+ArrowUp");
+    await p.waitForTimeout(260);
+    assert.deepStrictEqual(await order(), [1, 0, 2, 3, 4]);
+    await click("move:0");
+    await p.keyboard.press("Home");
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(260);
+    assert.deepStrictEqual(await order(), [0, 1, 2, 3, 4]);
+    await click("use:2");
+    assert.equal((await action("use")).val, "2:" + "a".repeat(23) + "2");
+    assert.equal(await p.locator(".master").getAttribute("aria-checked"), "true");
+    assert.equal(await p.locator(".feature h1").innerText(), "Personal");
+    await p.evaluate(() => {
+      fixture.routed = 2;
+      receiveQA({ type: "live", data: { live: true, ...structuredClone(fixture) } });
+    });
+    assert.equal(await p.locator(".feature span").innerText(), "Last used");
+    await click("resume");
+    await p.evaluate(() => window.receiveQA({ type: "probe", active: false }));
+    await click("toggle:seat1");
+    assert(await p.locator('[data-op="use:1"]').isDisabled());
+    assert(await p.locator('[data-op="pin:1"]').isEnabled());
+    await click("pin:1");
+    assert.equal(await p.locator(".master").getAttribute("aria-checked"), "false");
+    await click("useAuto:2");
+    assert.equal((await action("useAuto")).val, "2:" + "a".repeat(23) + "2");
+    await click("resume");
+    await click("pin:1");
+    await click("toggle:automatic");
+    assert.equal(await p.locator(".master").getAttribute("aria-checked"), "true");
+    assert.equal(await p.locator('[data-op="toggle:seat1"]').getAttribute("aria-checked"), "false");
+    await click("threshold");
+    await p.fill("#field", "0");
+    await p.keyboard.press("Enter");
+    assert(await p.locator("#dialog").isVisible());
+    await p.fill("#field", "8");
+    await p.keyboard.press("Enter");
+    assert.equal((await action("threshold")).val, 8);
+    await click("scope");
+    await click("scopeSet:Excluded");
+    assert.deepStrictEqual(await order(), [1]);
+    await click("scope");
+    await click("scopeSet:All");
+    await p.evaluate(() => {
+      window.origPlot = document.querySelector(".plot canvas");
+      window.origRow = document.querySelector(".account");
+    });
+    const samples = await p.evaluate(async () => {
+      const timings = [];
+      const snap = structuredClone(fixture);
+      delete snap.series;
+      delete snap.history;
+      for (let i = 0; i < 50; i++) {
+        snap.rows[2].short = 60 + (i % 30);
+        snap.rows[2].shortAt = Date.now();
+        const t = performance.now();
+        receiveQA({ type: "live", data: { ...structuredClone(snap), live: true } });
+        timings.push(performance.now() - t);
+        if (i % 5 === 0) await new Promise(requestAnimationFrame);
+      }
+      return {
+        times: timings.sort((a, b) => a - b),
+        canvas: origPlot === document.querySelector(".plot canvas"),
+        row: origRow === document.querySelector(".account"),
+      };
+    });
+    assert(samples.canvas && samples.row);
+    console.log("Live JS work, ms median/p95", samples.times[25], samples.times[47]);
+    await click("span:1");
+    await p.locator(".plot").focus();
+    await p.waitForTimeout(200);
+    await p.keyboard.press("End");
+    assert(await p.locator(".tip").isVisible());
+    await p.keyboard.press("Escape");
+    assert(!(await p.locator(".tip").isVisible()));
+    await click("nav:settings");
+    await p.selectOption("#interval", "30");
+    assert.equal((await action("settings")).val.RefreshSeconds, 30);
+    await click("toggle:Motion");
+    await click("nav:home");
+    assert.equal(await p.locator("html").getAttribute("data-motion"), "off");
+    for (const [width, height] of [
+      [780, 525],
+      [1024, 768],
+      [1220, 814],
+      [1600, 930],
+    ]) {
+      await p.setViewportSize({ width, height });
+      assert(
+        await p.evaluate(() =>
+          [
+            ...document.querySelectorAll(".cols .rowActions,.chart,.toolbar,.tableHead,#tools,#controls"),
+          ].every((n) => n.getBoundingClientRect().right <= innerWidth + 1),
+        ),
+      );
+    }
+    await click("nav:settings");
+    await click("nav:routing");
+    await click("shift:2:up");
+    assert.deepStrictEqual(
+      await p.locator(".sequence[data-id]").evaluateAll((els) => els.map((x) => +x.dataset.id)),
+      [0, 2, 1, 3, 4],
+    );
+    await click("toggle:seat1");
+    assert.equal(await p.locator('[data-op="toggle:seat1"]').getAttribute("aria-checked"), "true");
+    for (const k of ["night", "connection", "updates"]) await click("nav:" + k);
+    await click("updates");
+    await p.getByText("You’re up to date").waitFor();
+    await click("nav:reports");
+    await click("nav:activity");
+    await click("nav:home");
+    await p.evaluate(() => {
+      receiveQA({ type: "data", data: { ...structuredClone(fixture), rows: [], series: [], history: [] } });
+    });
+    assert(await p.locator(".empty").isVisible());
+    assert.deepStrictEqual(errors, []);
+    console.log("PASS");
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  server.close();
+  process.exitCode = 1;
+});

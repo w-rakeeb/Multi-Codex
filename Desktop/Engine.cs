@@ -92,12 +92,20 @@ partial class Relay
     {
         if (!ready || busy) return;
         revision++;
-        busy = true; blocked = action != "status" && action != "refresh";
-        var observer = Watching;
+        busy = true; blocked = action is not ("status" or "refresh" or "checked");
         if (action == "refresh" || due == long.MaxValue) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L;
         Post(new { type = "busy", action });
         try
         {
+            await CheckClassic();
+            if (!ready) return;
+            var observer = Watching;
+            if (blocked && (observer || classic))
+            {
+                Post(new { type = "failure", text = "Exit the classic switcher and enable control in Connection first." });
+                return;
+            }
+            if (observer && action == "checked") action = "refresh";
             if (!File.Exists(Node)) { Post(new { type = "failure", node = true, text = "Install Node.js 24 LTS in Program Files to run the local workspace engine." }); return; }
             if (action == "signin")
             {
@@ -108,26 +116,24 @@ partial class Relay
                 else Toast("Sign-in completed. Check the new profile in Workspaces.");
                 action = login.ExitCode == 0 ? "added" : "status";
             }
-            var start = Setup(false, observer); start.ArgumentList.Add(action);
-            if (value != "") start.ArgumentList.Add(value);
-            using var process = Process.Start(start)!;
-            var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync(); await errors;
-            var data = JsonNode.Parse(await output)!;
+            var data = await Request(action, value, observer);
+            if (!ready) return;
             if (data["error"] != null) { Post(new { type = "failure", text = data["error"]!.GetValue<string>() }); return; }
             var route = data["route"]!.GetValue<string>();
             var pin = data["pin"]!.GetValue<int>();
             var index = pin >= 0 ? pin : data["routed"]!.GetValue<int>();
-            tray.Text =  "Codex Multi · " + route + (pin >= 0 ? " · Manual" : " · Automatic");
+            tray.Text = "Codex Multi · " + route + (pin >= 0 ? " · Manual" : " · Automatic");
             if (prefs.Alerts && lastRoute == "Connected" && route == "Offline") tray.ShowBalloonTip(5000, "Codex Multi", "The local router is offline.", F.ToolTipIcon.Warning);
             lastRoute = route;
             var row = data["rows"]!.AsArray().FirstOrDefault(r => r?["id"]?.GetValue<int>() == index);
             bool low = row != null && new[] { "short", "week" }.Any(x => row[x]?.GetValue<double>() is >= 0 and <= 10);
-            if (low && index != warned && prefs.Alerts && route == "Connected" && action == "refresh") tray.ShowBalloonTip(4500, "Low allowance", "Workspace #" + (index + 1) + " has 10% or less remaining.", F.ToolTipIcon.Warning);
+            if (low && index != warned && prefs.Alerts && route == "Connected" && (action == "refresh" || action == "checked")) tray.ShowBalloonTip(4500, "Low allowance", "Workspace #" + (index + 1) + " has 10% or less remaining.", F.ToolTipIcon.Warning);
             warned = low ? index : -1;
             if (data["events"] is JsonArray a && a.Count > 0 && File.Exists(Hook)) _ = Notify(a.Select(x => x!.GetValue<string>()).ToArray());
             haveSnapshot = true;
-            OptionsChanged(); Post(new { type = "data", data });
+            if (action == "status" || action == "refresh" || action == "checked") OptionsChanged();
+            var payload = await Task.Run(() => JsonSerializer.Serialize(new { type = "data", action, data }));
+            if (ready) view.CoreWebView2.PostWebMessageAsJson(payload);
         }
         catch { Post(new { type = "failure", text = "Could not read workspace data. Verify the selected folder, Node.js and the engine files." }); }
         finally

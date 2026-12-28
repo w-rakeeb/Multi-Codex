@@ -5,6 +5,12 @@ const { profiles } = require("./Paths.cjs");
 const store = path.join(profiles, "openai-codex-accounts.json");
 // Use the same per-credential, per-workspace lookup as the manager's limits command.
 // Never pass the store, cache keys, or tokens to the renderer.
+async function seatRef(a) {
+  const { quotaWorkspaceKey, quotaWorkspaceId } =
+    await import("./node_modules/codex-multi-auth/dist/lib/quota-readiness.js");
+  const workspace = quotaWorkspaceId(a);
+  return (workspace && quotaWorkspaceKey(a, workspace))?.slice(0, 24);
+}
 async function limits() {
   const lib = "./node_modules/codex-multi-auth/dist/lib/";
   const [{ loadQuotaCache }, { findQuotaCacheEntryForAccount, quotaWorkspaceKey, quotaWorkspaceId }] =
@@ -87,4 +93,4 @@ function series(samples, rows, now = Date.now()) {
       }),
     ]);
 }
-module.exports = { limits, row, fresh, canPin, series };
+module.exports = { seatRef, limits, row, fresh, canPin, series };

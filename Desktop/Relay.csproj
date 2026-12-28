@@ -7,7 +7,7 @@
     <ApplicationIcon>CodexMulti.ico</ApplicationIcon>
     <AssemblyName>Codex Multi</AssemblyName>
     <Product>Codex Multi</Product>
-    <Version>3.0.0</Version>
+    <Version>4.0.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>

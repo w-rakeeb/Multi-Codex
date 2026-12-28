@@ -57,55 +57,62 @@ partial class Relay : Window
     bool exit, busy, ready, night, blocked;
     long due = long.MaxValue;
     long lastTick;
-    (long Quota,long Accounts,long Policy,int Last) liveStamp;
+    (long Quota, long Accounts, long Policy, int Last) liveStamp;
     bool readingLive, haveSnapshot;
     int revision;
     // Read only file metadata and the last routed index. A heartbeat alone
     // must not launch another copy of the engine or ask for more usage.
-    (long,long,long,int) LiveStamp()
+    static (long, long, long, int) LiveStamp(string root)
     {
-        long Stamp(string name) => File.GetLastWriteTimeUtc(Path.Combine(Profiles,name)).Ticks;
+        long Stamp(string name) => File.GetLastWriteTimeUtc(Path.Combine(root, name)).Ticks;
         int last = -1;
         try
         {
-            var path = Path.Combine(Profiles,"app-bind","runtime-rotation-app-bind-status.json");
+            var path = Path.Combine(root, "app-bind", "runtime-rotation-app-bind-status.json");
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(stream);
             if (doc.RootElement.TryGetProperty("lastAccountIndex", out var id) && id.ValueKind == JsonValueKind.Number) last = id.GetInt32();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException) { }
-        return (Stamp("quota-cache.json"),Stamp("openai-codex-accounts.json"),Stamp("account-policies.json"),last);
+        return (Stamp("quota-cache.json"), Stamp("openai-codex-accounts.json"), Stamp("account-policies.json"), last);
     }
     async Task Live()
     {
-        if (!haveSnapshot || readingLive || !prefs.Live || (prefs.Manager!="" && !prefs.Control) || !File.Exists(Node)) return;
+        if (!haveSnapshot || readingLive || !prefs.Live || (prefs.Manager != "" && !prefs.Control)) return;
         readingLive = true;
         var ticket = revision;
+        var scope = Profiles;
         try
         {
-            var stamp = LiveStamp();
-            if (stamp == liveStamp || ClassicRunning()) return;
-            var start = Setup(false, false);
-            start.ArgumentList.Add("live");
-            using var process = Process.Start(start)!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            var errors = process.StandardError.ReadToEndAsync();
-            using var deadline = new CancellationTokenSource(5000);
-            try { await process.WaitForExitAsync(deadline.Token); }
-            catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); return; }
-            await errors;
-            var data = JsonNode.Parse(await output);
+            var stamp = await Task.Run(() => LiveStamp(scope));
+            if (stamp == liveStamp && Environment.TickCount64 < nextLiveCheck) return;
+            if (ticket != revision || busy || !ready || await CheckClassic()) return;
+            if (ticket != revision || busy || !ready) return;
+            var data = await Request("live", "", false);
             if (ticket != revision || !ready || busy || !prefs.Live || data?["live"]?.GetValue<bool>() != true) return;
             liveStamp = stamp;
-            Post(new {type="live",data});
+            nextLiveCheck = Environment.TickCount64 + 15000;
+            Post(new { type = "live", data });
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        { /* Retry on the next tick if a file was being replaced. */ }
+        catch (Exception) { /* A file can be replaced while it is being read. Retry on the next tick. */ }
         finally { readingLive = false; }
     }
     int warned = -1;
     string lastRoute = "";
-    bool Watching => prefs.Manager != "" && (!prefs.Control || ClassicRunning());
+    bool classic;
+    bool Watching => prefs.Manager != "" && (!prefs.Control || classic);
+    // Process enumeration can cost several frames on a busy desktop. Only
+    // display state is cached. Each write gets an independent, fresh guard.
+    async Task<bool> CheckClassic()
+    {
+        var found = await Task.Run(ClassicRunning);
+        if (classic != found)
+        {
+            classic = found;
+            OptionsChanged();
+        }
+        return found;
+    }
     string Profiles => Path.Combine(prefs.Manager == "" ? Data : prefs.Manager, "Profiles");
     static bool ClassicRunning()
     {
@@ -115,10 +122,10 @@ partial class Relay : Window
     // Keep the existing startup value so upgrades cannot start two managers.
     static void MigrateStartup()
     {
-        using var key=Registry.CurrentUser.OpenSubKey(RunKey,true);
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
         string legacy = "\"" + Path.Combine(Home, "Relay.exe") + "\" --startup";
-        if (key?.GetValue("RelayWorkspaceSwitcher") is string value && string.Equals(value,legacy,StringComparison.OrdinalIgnoreCase))
-            key.SetValue("RelayWorkspaceSwitcher",Startup);
+        if (key?.GetValue("RelayWorkspaceSwitcher") is string value && string.Equals(value, legacy, StringComparison.OrdinalIgnoreCase))
+            key.SetValue("RelayWorkspaceSwitcher", Startup);
     }
     static bool StartupEnabled() { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("RelayWorkspaceSwitcher") as string == Startup; }
     static void Save(Options p)
@@ -154,17 +161,24 @@ partial class Relay : Window
         prefs = options;
         Title = "Codex Multi";
         Background = System.Windows.Media.Brushes.Black;
-        Width = Math.Min(1200, SystemParameters.WorkArea.Width);
-        Height = Math.Min(836, SystemParameters.WorkArea.Height);
-        MinWidth = Math.Min(760, Width); MinHeight = Math.Min(525, Height);
+        Width = Math.Min(1220, SystemParameters.WorkArea.Width);
+        Height = Math.Min(814, SystemParameters.WorkArea.Height);
+        MinWidth = Math.Min(780, Width); MinHeight = Math.Min(525, Height);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(0), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
         SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; int dark = 1; DwmSetWindowAttribute(h, 20, ref dark, 4); };
-        Content = view; view.DefaultBackgroundColor = System.Drawing.Color.FromArgb(31, 30, 28);
+        Content = view;
+        view.DefaultBackgroundColor = prefs.Theme switch
+        {
+            "Midnight" => System.Drawing.Color.FromArgb(17, 18, 21),
+            "Paper" => System.Drawing.Color.FromArgb(248, 247, 244),
+            "Forest" => System.Drawing.Color.FromArgb(18, 25, 22),
+            _ => System.Drawing.Color.FromArgb(31, 30, 28)
+        };
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); tray.Text = "Codex Multi"; tray.Visible = true;
         var menu = tray.ContextMenuStrip = new F.ContextMenuStrip();
         menu.Items.Add("Open Codex Multi", null, (_, _) => Restore());
-        menu.Items.Add("Refresh workspaces", null, (_, _) => _ = Run("refresh"));
+        menu.Items.Add("Refresh workspaces", null, (_, _) => _ = RefreshAll());
         menu.Items.Add("Exit Codex Multi", null, (_, _) => { exit = true; Close(); });
         tray.DoubleClick += (_, _) => Restore();
         StateChanged += (_, _) => { if (IsLoaded && prefs.Tray && WindowState == WindowState.Minimized) Hide(); };
@@ -173,13 +187,13 @@ partial class Relay : Window
             if (!exit && prefs.Background) { e.Cancel = true; Hide(); return; }
             if (blocked) { e.Cancel = true; exit = false; Toast("Finishing an account change. Try again shortly."); }
         };
-        Closed += (_, _) => { ready = false; clock.Stop(); tray.Dispose(); SetThreadExecutionState(0x80000000); view.Dispose(); };
+        Closed += (_, _) => { ready = false; clock.Stop(); shutdown.Cancel(); EndWorker(); tray.Dispose(); SetThreadExecutionState(0x80000000); view.Dispose(); };
         clock.Tick += (_, _) => Tick();
         if (startup && prefs.StartMinimized) { ShowActivated = false; WindowState = WindowState.Minimized; }
         Loaded += async (_, _) =>
         {
             if (startup && prefs.StartMinimized && prefs.Tray) Hide();
-            try { await Initialize(); } catch { MessageBox.Show("Codex Multi requires the Microsoft Edge WebView2 Runtime. Verify the installation and reopen Relay.", "Relay"); exit = true; Close(); }
+            try { await Initialize(); } catch { MessageBox.Show("Codex Multi requires the Microsoft Edge WebView2 Runtime. Verify the installation and reopen Codex Multi.", "Codex Multi"); exit = true; Close(); }
         };
     }
     void Restore() { Show(); WindowState = WindowState.Normal; Activate(); }
@@ -217,7 +231,7 @@ partial class Relay : Window
     void Toast(string text) => Post(new { type = "toast", text });
     void OptionsChanged()
     {
-        Post(new { type = "prefs", prefs, version = VersionName, login = StartupEnabled(), motion = SystemParameters.ClientAreaAnimation, discord = File.Exists(Hook), classic = ClassicRunning(), shared = prefs.Manager != "", watch = Watching });
+        Post(new { type = "prefs", prefs, version = VersionName, login = StartupEnabled(), motion = SystemParameters.ClientAreaAnimation, discord = File.Exists(Hook), classic, shared = prefs.Manager != "", watch = Watching });
     }
     void Tick()
     {
@@ -226,7 +240,7 @@ partial class Relay : Window
         lastTick = now;
         var active = prefs.Overnight && (DateTime.Now.Hour >= 22 || DateTime.Now.Hour < 8);
         if (active != night) { night = active; if (SetThreadExecutionState(active ? 0x80000001u : 0x80000000u) == 0) Toast("Windows could not keep this computer awake."); }
-        if (!busy && prefs.RefreshSeconds > 0 && now >= due) _ = Run("refresh");
+        if (!busy && !probing && prefs.RefreshSeconds > 0 && now >= due) _ = RefreshAll();
         else if (!busy) _ = Live();
         Post(new { type = "tick", night, left = prefs.RefreshSeconds == 0 ? -1 : Math.Max(0, (due - now + 999) / 1000) });
     }
@@ -239,7 +253,7 @@ partial class Relay : Window
             case "ready":
                 ready = true; OptionsChanged(); clock.Start();
                 await Run("status");
-                if (prefs.RefreshSeconds>0) due=Environment.TickCount64;
+                if (prefs.RefreshSeconds > 0) due = Environment.TickCount64;
                 return;
             case "close": Close(); return;
             case "min": WindowState = WindowState.Minimized; return;
@@ -274,7 +288,11 @@ partial class Relay : Window
                     prefs.Names[param.GetProperty("id").GetInt32().ToString()] = name; Save(prefs); OptionsChanged(); Toast("Display name saved in Codex Multi."); return;
                 }
         }
-        if (busy) { Toast("Wait for the current refresh to finish."); return; }
+        if (busy && !blocked && op != "refresh")
+        {
+            while (busy && !blocked && ready) await Task.Delay(25);
+        }
+        if (busy || !ready) { Post(new { type = "failure", text = "Another change is finishing. Please try again." }); return; }
         switch (op)
         {
             case "link":
@@ -286,23 +304,26 @@ partial class Relay : Window
                 }
             case "detach": prefs.Manager = ""; prefs.Control = false; prefs.Names.Clear(); break;
             case "control":
-                if (param.GetBoolean() && ClassicRunning()) { Toast("Exit Workspace Switcher from its tray menu first. Then take control here."); return; }
+                if (param.GetBoolean() && await CheckClassic()) { Toast("Exit Workspace Switcher from its tray menu first. Then take control here."); return; }
                 prefs.Control = param.GetBoolean(); break;
-            case "status": case "refresh": await Run(op); return;
+            case "status": await Run(op); return;
+            case "refresh": await RefreshAll(); return;
             case "order":
             case "threshold":
+            case "use":
+            case "useAuto":
+            case "resume":
             case "switch":
             case "automatic":
             case "repair":
             case "reconnect":
             case "direct":
             case "signin":
-                if (Watching || ClassicRunning()) { Toast("Exit the classic switcher and enable control in Connection first."); return; }
-                if (op == "threshold" && !int.TryParse(val, out _)) return;
-                if (op == "switch" && !System.Text.RegularExpressions.Regex.IsMatch(val, @"\A[0-9]{1,6}(:[0-9a-f]{24})?\z")) return;
+                if (op == "threshold" && !int.TryParse(val, out _)) { Toast("Invalid threshold."); return; }
+                if ((op == "switch" || op == "use" || op == "useAuto") && !System.Text.RegularExpressions.Regex.IsMatch(val, @"\A[0-9]{1,6}(:[0-9a-f]{24})?\z")) { Toast("Invalid workspace reference. Refresh and retry."); return; }
                 await Run(op, val); return;
             default: return;
         }
-        Save(prefs); OptionsChanged(); await Run(prefs.RefreshSeconds > 0 ? "refresh" : "status");
+        haveSnapshot = false; Save(prefs); OptionsChanged(); await Run("status"); if (prefs.RefreshSeconds > 0) due = Environment.TickCount64;
     }
 }

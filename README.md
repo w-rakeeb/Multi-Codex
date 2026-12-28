@@ -1,21 +1,21 @@
 # Codex Multi
 
-A Windows desktop app for monitoring five-hour and weekly Codex allowances and deciding which workspace handles new requests.
+Monitor five-hour and weekly Codex allowances on Windows. Set a workspace order, skip individual accounts or choose which eligible workspace to use next while keeping automatic switching on.
 
 [Download the Windows x64 ZIP](https://github.com/w-rakeeb/Workspace-Switcher/releases/latest) · [Report a problem](https://github.com/w-rakeeb/Workspace-Switcher/issues)
 
 ![Codex Multi in Graphite with a six-hour allowance chart and five workspaces](Media/Workspaces.png)
 
-The screenshot uses fictional profiles and illustrative readings. The installed app reads local workspace data.
+The screenshots use fictional profiles and illustrative readings. The installed app reads local workspace data.
 
 ## Start here
 
 1. Extract the complete ZIP into a writable folder on Windows 10 or 11 x64. Use a stable path. Keep the files together.
 2. Run **Codex Multi.exe**. The release includes .NET and Node.js. If the window cannot start, install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-3. Choose **Sign in** to open the Codex sign-in flow. Use only workspaces you are authorized to use. Add further profiles from **Connection**.
-4. To route desktop requests, finish ongoing work, select **Connection → Reconnect** and reopen the desktop client. To undo the binding, select **Use direct mode** and restart the client.
+3. Choose **Sign in** to open the Codex sign-in flow. Use only workspaces you are authorized to use. Add more workspaces with the plus button on Overview.
+4. To route desktop requests, finish ongoing work, select **Settings → Connection → Reconnect** and reopen the desktop client. To undo the binding, select **Use direct mode** and restart the client.
 
-Use **Updates → Check for updates** to query the latest stable release on GitHub. If the API is unavailable, Codex Multi checks the public release redirect for this repository. Review the notes before downloading. Exit Codex Multi from the tray before upgrading. Back up your private Data folder, keep your installation path stable and replace only application files. The Windows build is unsigned.
+Use **Settings → Updates → Check for updates** to query the latest stable release on GitHub. If the API is unavailable, Codex Multi checks the public release redirect for this repository. Review the notes before downloading. Exit Codex Multi from the tray before upgrading. Back up your private Data folder, keep your installation path stable and replace only application files. The Windows build is unsigned.
 
 ### Upgrading from Relay
 
@@ -23,23 +23,42 @@ Quit Relay from the tray and back up **Data**. Extract the files from the **Code
 
 ### Already using the classic manager?
 
-Choose **Connection → Open folder** and select your trusted manager directory containing Profiles and Reports. Codex Multi opens a read-only live view of existing readings. The classic manager must have recorded at least one refresh. Codex Multi does not import your saved sign-ins into a second store.
+Choose **Settings → Connection → Open folder** and select your trusted manager directory containing Profiles and Reports. Codex Multi opens a read-only live view of existing readings. The classic manager must have recorded at least one refresh. Codex Multi does not import your saved sign-ins into a second store.
 
-To control the same profiles, exit the classic app using its tray menu and choose **Connection → Take control**. Changes to routing and thresholds now affect those shared profiles. Keep only one manager in control, including at sign-in. Returning to live view does not undo changes you made. Disconnecting the folder only changes the selected source.
+To control the same profiles, exit the classic app using its tray menu and choose **Settings → Connection → Take control**. Changes to routing and thresholds now affect those shared profiles. Keep only one manager in control, including at sign-in. Returning to live view does not undo changes you made. Disconnecting the folder only changes the selected source.
 
-## Read the dashboard
+## Choose a workspace
 
-- **Live updates** watches local router and usage files about once a second. A change appears after the router records it. This does not measure individual tokens. **Settings → Full refresh interval** controls the separate check of every saved workspace, including idle profiles. Manual checks can be combined with local updates.
-- **Allowance remaining** plots each workspace's five-hour and weekly readings at their observation times, using a stepped line and a dashed comparison. Choose 1, 6 or 24 hours. Hover or focus the chart and press the arrow keys to inspect values. Gaps represent periods without usable readings.
-- **Last used** identifies the workspace used for the most recent request. The router chooses again when a new request arrives.
-- **Pin** selects a workspace and pauses automatic switching across projects. **Switch** moves the pin. **Unpin** resumes automatic switching. The **Automatic** toggle beside the threshold can also pin the last workspace or resume automatic routing.
-- Select a workspace or its three-dot button to inspect reset times, rename it in Codex Multi or pin it. **Routing** controls priorities, exclusions, and the threshold for both usage windows. Drag a handle or use the arrows. The router supports nine ordered priority levels. Additional rows share the last level.
-- The reset preference waits until all monitored workspaces reach their limits. A fresh reading above both thresholds can then give a recovered profile priority. A reset alone will not activate this preference while capacity remains.
-- **Activity** and **Reports** summarize sampled usage. Estimates need five minutes of measured changes. A gap in monitoring can miss a switch. No control in Codex Multi guarantees completion of an interrupted request.
-- **Overnight** runs from 10 PM to 8 AM in local time. When enabled, it requests that Windows stay awake while Codex Multi runs. With automatic refresh and control enabled, it checks for stopped routers and writes a local report after 8 AM. Keep Codex open for local scheduled work. Codex Multi does not replay failed jobs.
-- **Settings** offers Graphite, Midnight, Forest and Paper. Keyboard shortcuts include Ctrl+, for settings, F5 for refresh and Escape to dismiss dialogs. Windows reduced-motion preferences take precedence.
+| On Overview | What it does |
+| --- | --- |
+| **Use now** | Gives one eligible workspace temporary priority for new requests. Auto stays on. The saved list stays in place. |
+| **Clear** | Ends temporary priority early and restores the saved order. |
+| **Pin** | Pauses Auto and keeps new requests on one workspace. The pin icon is next to Use now. |
+| **Unpin** | Resumes Auto. **Use in Auto** resumes Auto on a different eligible workspace in one step. |
+| **Auto** switch in a row | Includes or skips just this workspace. Skipped accounts remain available for manual pinning. Keep at least one enabled workspace in Auto. |
+| **Automatic** above the list | Controls automatic switching across projects. Turning it off pins the selected workspace. |
+| **Switch at** | Changes the threshold for both windows. The default is 5% remaining. The router can move on as soon as either window reaches that value. |
 
-![Routing priority and switch settings](Media/Routing.png)
+The router makes a decision on each **new request**. It cannot transfer an in-flight request, replay interrupted work or change the account shown by the desktop login. **Last used** comes from the router. **Next request** shows a requested priority before the router confirms use. Health checks, cooldowns and available usage still apply. Only workspaces with fresh allowance above the threshold can be selected.
+
+### Order and recovery
+
+- Drag a row by its handle, click the number for a move menu, or focus the handle and press **Alt + ↑ / ↓**. **Settings → Routing** also provides move buttons and per-account controls.
+- **In order** starts with the first eligible account. Moving a row selects this mode. If Auto has moved down the list, a reset on an earlier account leaves the healthy fallback in use while Codex Multi monitors it. The router supports nine priority levels. Additional positions share the last level.
+- **Adaptive** gives included accounts equal priority and keeps the saved positions for later. **Business first** and **Restore sign-in order** are available in the same menu.
+- **Use now** ends at the next threshold or allowance reset. Choosing another account, excluding the selection or pinning a workspace also clears it.
+- **Prefer newly reset accounts** waits until all included accounts reach their limits. It gives priority to a recovered account after a fresh check confirms capacity. It leaves a healthy pool alone.
+
+![Routing settings with an ordered list, per-account switches and temporary priority](Media/Routing.png)
+
+## Live usage and background operation
+
+- **Live** watches local router and usage changes about once a second. **Settings → General → Full refresh interval** controls separate checks of every workspace, including idle accounts. The countdown beside Refresh shows when the next check is due. Manual refresh and local live updates work independently.
+- Click a workspace name or expand the chart to inspect exact reset times and 1, 6 or 24 hours of usage. Both series use the time each reading was observed. A solid line tracks the five-hour allowance. A dashed line tracks the weekly allowance. Gaps indicate missing data. Hover or focus the chart and press the arrow keys to inspect readings.
+- **Activity** and **Reports** summarize sampled usage. A gap in monitoring can miss a switch. Estimates require five minutes of measured changes. Usage is measured in percentage points.
+- The local router runs independently. **Keep Codex Multi open or in the tray** for live updates, background quota checks, temporary priority cleanup, reset preference, alerts and reporting. To quit, right-click the tray icon and choose **Exit Codex Multi**.
+- **Settings → Overnight** can keep Windows awake from 10 PM to 8 AM local time. With automatic refresh and control enabled, the app watches for a stopped router and writes a local morning report. Keep Codex open for local scheduled work. Scheduling and linked services may still depend on the signed-in account.
+- Choose Graphite, Midnight, Forest or Paper in **Settings**. **Ctrl + ,** opens settings. **F5** refreshes the workspaces. **Escape** closes menus and dialogs. Windows reduced-motion preferences take precedence.
 
 ## Local storage and network access
 
@@ -56,6 +75,13 @@ Use PowerShell 7 on Windows x64, .NET SDK 8, and Node.js 24 with npm.
 ```
 
 The build installs locked dependencies without package install scripts, tests the engine in a separate directory, publishes a self-contained Windows host and creates a ZIP in **build**. The web interface, Geist and Phosphor icons are embedded in the desktop assembly. Runtime and asset notices ship with the package.
+
+To run the optional interface checks, use a local Edge installation or set BROWSER_EXE to a Chromium executable. These tests use fictional data on loopback and leave the installed manager alone.
+
+~~~powershell
+npm install --prefix Tests --ignore-scripts --no-save --no-package-lock playwright-core@1.66.1
+node Tests/interface.cjs
+~~~
 
 The app embeds [Geist](https://github.com/vercel/geist-font) and [Phosphor](https://github.com/phosphor-icons/core). Their licenses are in **Media** and in the release notices.
 
