@@ -4,7 +4,7 @@ Monitor five-hour and weekly Codex allowances on Windows. Set a workspace order,
 
 [Download the Windows x64 ZIP](https://github.com/w-rakeeb/Workspace-Switcher/releases/latest) · [Report a problem](https://github.com/w-rakeeb/Workspace-Switcher/issues)
 
-![Codex Multi in Graphite with a six-hour allowance chart and five workspaces](Media/Workspaces.png)
+![Codex Multi in Presence with a six-hour allowance chart and five workspaces](Media/Workspaces.png)
 
 The screenshots use fictional profiles and illustrative readings. The installed app reads local workspace data.
 
@@ -29,9 +29,9 @@ To control the same profiles, exit the classic app using its tray menu and choos
 
 ## Resize and arrange the window
 
-A thin outline follows the window in every theme. Drag any edge or corner to resize. Double-click the empty part of the title bar to maximize or restore. Codex Multi remembers the display, position, size and maximized state. If that display disappears, the saved window fits the available work area.
+Windows draws the border, title bar and window buttons. Drag any edge or corner to resize. Double-click the title bar to maximize or restore. On Windows 11 the title bar follows the app theme unless Windows is using a contrast theme. Codex Multi remembers the display, position, size and maximized state. If that display disappears, the saved window fits the available work area.
 
-- **Ctrl + 0** or **Settings → General → Reset size** centers the window on the current display and returns to the default size.
+- **Ctrl + 0** or **Settings → Appearance → Reset size** centers the window on the current display and returns to the default size.
 - The minimum window is **376 × 278** at 100% display scaling. Narrow layouts put both allowance meters below each name. Short layouts move the graph behind a chart button. Scroll for additional workspaces.
 - Each five-hour and weekly countdown shows the local reset time beside it. Codex Multi uses the Windows time zone and short time format. Hover over the countdown or open the workspace for the full date and time. A missing reading shows **Reset unknown**. An elapsed countdown shows **Awaiting reset** until the next confirmed reading.
 - Tall windows show upcoming resets in local time and recent activity when space permits. Click a reset to inspect that workspace. A reset time is an estimate. Auto waits for confirmed allowance before selecting a recovered workspace.
@@ -42,6 +42,12 @@ A thin outline follows the window in every theme. Drag any edge or corner to res
 ![Compact workspace list with five accounts and a chart](Media/Compact.png)
 
 </details>
+
+## Preview a theme
+
+In **Settings → Appearance**, choose **History** to see your six-hour chart or **Workspaces** to compare current allowances. Hover over a palette or use the arrow keys to preview it. Click or press Enter to apply it. Your selection is saved locally.
+
+Choose Graphite, Midnight, Forest, Paper, Presence, Tide or Aubergine. Presence uses the neutral dark palette from Codex Presence. Tide pairs a deep blue background with sea green and peach. Aubergine uses plum with rose and gold.
 
 ## Choose a workspace
 
@@ -65,16 +71,18 @@ The router makes a decision on each **new request**. It cannot transfer an in-fl
 - **Use now** ends at the next threshold or allowance reset. Choosing another account, excluding the selection or pinning a workspace also clears it.
 - **Prefer newly reset accounts** waits until all included accounts reach their limits. It gives priority to a recovered account after a fresh check confirms capacity. It leaves a healthy pool alone.
 
-![Routing settings with an ordered list, per-account switches and temporary priority](Media/Routing.png)
+![Routing settings with an ordered list and per-account switches](Media/Routing.png)
 
 ## Live usage and background operation
 
+The small mark in each allowance bar shows the switching threshold for that workspace. Each applicable allowance must be above its threshold to qualify for Auto.
+
 - **Live** watches local router and usage changes about once a second. **Settings → General → Refresh interval** controls separate checks of every workspace, including idle accounts. The countdown beside Refresh shows when the next check is due. Manual refresh and local live updates work independently.
 - Click a workspace name or expand the chart to inspect exact reset times and 1, 6 or 24 hours of usage. Both series use the time each reading was observed. A solid line tracks the five-hour allowance. A dashed line tracks the weekly allowance. Gaps indicate missing data. Hover or focus the chart and press the arrow keys to inspect readings.
-- **Activity** and **Reports** summarize sampled usage. A gap in monitoring can miss a switch. Estimates require five minutes of measured changes. Usage is measured in percentage points.
+- **Activity** groups changes by day. **Reports** shows the last 24 hours of observed usage in percentage points. Select a workspace name to see its history. Time to threshold uses up to an hour of recent activity and needs at least five minutes of readings. Gaps in monitoring can hide changes.
 - The local router runs independently. **Keep Codex Multi open or in the tray** for live updates, background quota checks, temporary priority cleanup, reset preference, alerts and reporting. To quit, right-click the tray icon and choose **Exit Codex Multi**.
 - **Settings → Overnight** can keep Windows awake from 10 PM to 8 AM local time. With automatic refresh and control enabled, the app watches for a stopped router and writes a local morning report. Keep Codex open for local scheduled work. Scheduling and linked services may still depend on the signed-in account.
-- Choose Graphite, Midnight, Forest or Paper in **Settings**. **Ctrl + ,** opens settings. **F5** refreshes the workspaces. **Escape** closes menus or dialogs and returns to Overview from a secondary page. Windows reduced-motion preferences take precedence.
+- **Ctrl + ,** opens settings. **F5** refreshes the workspaces. **Escape** closes menus or dialogs and returns to Overview from a secondary page. Windows reduced-motion preferences take precedence.
 
 ## Local storage and network access
 

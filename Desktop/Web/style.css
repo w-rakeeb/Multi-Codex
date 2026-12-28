@@ -31,6 +31,74 @@
   --low: #ffac92;
   --tint: #342e26;
 }
+[data-theme="Presence"] {
+  color-scheme: dark;
+  --bg: #0f1012;
+  --surface: #17181b;
+  --raise: #1f2024;
+  --ink: #ecedef;
+  --muted: #a7abb3;
+  --subtle: #9ca2ac;
+  --line: #ffffff12;
+  --grid: #313339;
+  --border: #404249;
+  --bar: #30333a;
+  --short: #8ea1ff;
+  --week: #f0b232;
+  --good: #57d68d;
+  --low: #ff8588;
+  --tint: #212440;
+  --action: #5865f2;
+  --on-action: #ffffff;
+}
+[data-theme="Aubergine"] {
+  color-scheme: dark;
+  --bg: #1c151e;
+  --surface: #271e2a;
+  --raise: #362937;
+  --ink: #f6edf3;
+  --muted: #c9b7c4;
+  --subtle: #b6a4b5;
+  --line: #3a2e3c;
+  --grid: #49364a;
+  --border: #544255;
+  --bar: #48384c;
+  --short: #faaabe;
+  --week: #e6c589;
+  --good: #a6d6bc;
+  --low: #ff9b87;
+  --tint: #39242e;
+}
+[data-theme="Tide"] {
+  color-scheme: dark;
+  --bg: #0b1b22;
+  --surface: #10272f;
+  --raise: #18343c;
+  --ink: #ecf6f4;
+  --muted: #aac3c9;
+  --subtle: #93b3bb;
+  --line: #21383f;
+  --grid: #27474f;
+  --border: #365761;
+  --bar: #26424a;
+  --short: #6bd6cd;
+  --week: #ffb891;
+  --good: #9fdcb8;
+  --low: #ffa6a2;
+  --tint: #15363b;
+}
+/* Nested previews resolve their own action colors, even inside Presence. */
+[data-theme]:not([data-theme="Presence"]) {
+  --action: var(--short);
+  --on-action: var(--bg);
+}
+[data-theme] {
+  --muted-ink: color-mix(in srgb, var(--ink) 80%, var(--muted));
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --active: color-mix(in srgb, var(--short) 6%, var(--bg));
+  --shade: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
 [data-theme="Midnight"] {
   color-scheme: dark;
   --bg: #111215;
@@ -184,8 +252,6 @@ button,
 #bar,
 #tools,
 #nav,
-#controls,
-.wordmark,
 #foot,
 .tag,
 .status,
@@ -301,33 +367,13 @@ button.primary:enabled:hover {
   color: var(--short);
 }
 #bar {
-  padding-left: var(--pad);
+  padding-inline: var(--pad);
   border-bottom: 1px solid var(--line);
-  -webkit-app-region: drag;
-  app-region: drag;
   gap: 0;
-}
-#bar button,
-#nav,
-#controls,
-#tools {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-.wordmark {
-  font-size: 17px;
-  letter-spacing: -0.038em;
-  font-weight: 610;
-  gap: 10px;
-  white-space: nowrap;
-}
-.wordmark .ico {
-  width: 27px;
-  height: 27px;
 }
 #nav {
   height: 100%;
-  margin-left: clamp(24px, 4.5vw, 74px);
+  margin-left: 0;
   gap: clamp(10px, 2vw, 32px);
 }
 #nav button {
@@ -364,7 +410,7 @@ button.primary:enabled:hover {
 }
 #tools {
   gap: 9px;
-  margin-right: 18px;
+  margin-right: 0;
 }
 #refresh {
   padding: 0 9px;
@@ -392,22 +438,6 @@ button.primary:enabled:hover {
   min-width: 34px;
   font-size: 12.5px;
   letter-spacing: 0;
-}
-#controls {
-  height: 100%;
-}
-#controls button {
-  width: 44px;
-  height: 100%;
-  border-radius: 0;
-}
-#controls button[data-op="close"]:hover {
-  background: #c42b36;
-  color: #fff;
-}
-#controls .ico {
-  width: 16px;
-  height: 16px;
 }
 main {
   overflow-y: auto;
@@ -951,8 +981,7 @@ button.person:hover strong {
   background: var(--short);
   transition: transform 0.4s var(--ease);
 }
-.week .track i,
-.unit i.week {
+.week .track i {
   background: var(--week);
 }
 .low .track i {
@@ -1313,8 +1342,7 @@ dialog.expanded {
 .settingsBody > .panel {
   margin-bottom: 28px;
 }
-.panel,
-.metrics {
+.panel {
   background: color-mix(in srgb, var(--surface) 75%, var(--bg));
   border-radius: 13px;
   padding: 0 19px;
@@ -1366,78 +1394,6 @@ dialog.expanded {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 18px;
-}
-.swatches > button {
-  display: block;
-  color: var(--muted);
-  text-align: left;
-  padding: 0;
-  font-size: 13px;
-}
-.swatches button:enabled:hover {
-  background: none;
-  color: var(--ink);
-}
-.swatches button.on {
-  color: var(--ink);
-}
-.swatches button.on::after {
-  content: "✓";
-  position: absolute;
-  bottom: 0;
-  right: 3px;
-  color: var(--short);
-}
-.sample {
-  padding: 11px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  height: 84px;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  margin: 3px 0 10px;
-  overflow: hidden;
-}
-.sample i {
-  width: 44%;
-  height: 6px;
-  background: var(--ink);
-  border-radius: 4px;
-}
-.sample div {
-  display: grid;
-  gap: 7px;
-  background: var(--surface);
-  padding: 9px;
-  border-radius: 7px;
-}
-.sample b {
-  display: block;
-  height: 4px;
-  background: var(--short);
-  border-radius: 5px;
-  width: 70%;
-}
-.sample b:nth-child(2) {
-  width: 54%;
-  background: var(--week);
-}
-.sample b:nth-child(3) {
-  width: 82%;
-  background: var(--bar);
-}
-.swatches button.on .sample {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-  outline-color: var(--short);
-}
 .records .toolbar {
   margin: 0 0 22px;
 }
@@ -1459,65 +1415,6 @@ dialog.expanded {
 }
 .log .ico {
   width: 17px;
-}
-.metrics {
-  display: flex;
-  align-items: center;
-  padding: 18px 0;
-  gap: 0;
-  margin-bottom: 18px;
-}
-.metrics > div {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 0 clamp(10px, 2.2vw, 32px);
-}
-.metrics > div + div {
-  border-left: 1px solid var(--line);
-}
-.metrics b {
-  font-size: 25px;
-  font-weight: 530;
-  letter-spacing: -0.04em;
-}
-.metrics small {
-  overflow-wrap: anywhere;
-}
-.table {
-  width: 100%;
-  text-align: left;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-.table th {
-  font-size: 12px;
-  color: var(--subtle);
-  font-weight: 450;
-}
-.table td,
-.table th {
-  border-bottom: 1px solid var(--line);
-  padding: 12px 16px 12px 0;
-}
-.unit {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.unit b {
-  min-width: 30px;
-  font-size: 13px;
-  font-weight: 510;
-  font-variant-numeric: tabular-nums;
-}
-.unit i {
-  height: 6px;
-  max-width: calc(100% - 44px);
-  background: var(--short);
-  border-radius: 5px;
 }
 @keyframes pop-in {
   from {
@@ -1551,7 +1448,15 @@ dialog[open] {
   min-width: 120px;
 }
 #nav button:focus-visible {
-  outline-offset: -4px;
+  outline: none;
+}
+#nav button:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: 5px -4px;
+  border: 2px solid var(--short);
+  border-radius: 6px;
+  pointer-events: none;
 }
 .account .pinBtn.pinned {
   color: var(--short);
@@ -1667,9 +1572,6 @@ button[data-op^="useAuto:"] {
 #tools #refresh {
   font-size: 13.5px;
   color: var(--muted-ink);
-}
-#controls [data-op="max"] .ico {
-  width: 14px;
 }
 #foot > .link:not(.footInfo) {
   flex-shrink: 0;
@@ -1794,8 +1696,7 @@ button.toggle[aria-checked="true"]:focus-visible {
 }
 #dialog h2,
 .log > span,
-.copy,
-.metrics small {
+.copy {
   overflow-wrap: anywhere;
 }
 #pop button > div small {
@@ -2036,14 +1937,4 @@ button[aria-busy="true"]::after {
 }
 .resetUnavailable {
   color: var(--muted);
-}
-/* In a maximized window the WebView reaches the monitor's bounds. A
-   non-interactive inset keeps even the outermost caption pixels usable. */
-html[data-maximized="yes"] body::after {
-  content: "";
-  position: fixed;
-  z-index: 1000;
-  inset: 0;
-  pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--frame-line, var(--subtle));
 }

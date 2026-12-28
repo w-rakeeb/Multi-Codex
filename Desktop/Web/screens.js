@@ -12,22 +12,70 @@ const symbols = {
   limit: "clock-3",
   report: "file-text",
 };
-function eventRow(x) {
-  return `<div class="log"><time>${date(x.t)} · ${when(x.t)}</time><span class="${x.kind === "failure" ? "low" : "muted"}">${icon(symbols[x.kind] || "activity")}</span><span>${esc(x.msg).replace(/#(\d+)/g, (m, n) => esc(label(+n - 1)))}</span></div>`;
+const dayLabel = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+const displayDay = (t) => new Date(t).toDateString();
+function activityDay(t) {
+  const today = new Date();
+  if (displayDay(t) === today.toDateString()) return "Today";
+  today.setDate(today.getDate() - 1);
+  if (displayDay(t) === today.toDateString()) return "Yesterday";
+  return dayLabel.format(t);
+}
+function eventCopy(x) {
+  const name = (id) => esc(label(Number(id) - 1));
+  const route = x.kind === "switch" && x.msg.match(/^Workspace #(\d+) → #(\d+)$/);
+  if (route) return `<b>${name(route[1])}</b> ${icon("arrow-right")} <b>${name(route[2])}</b>`;
+  const match = x.msg.match(/^Workspace #(\d+) (allowance increased|reached the threshold)\.$/);
+  if (match)
+    return `<b>${name(match[1])}</b> ${match[2] === "allowance increased" ? "has more allowance available." : "reached the switch threshold."}`;
+  return esc(x.msg.replace(/#(\d+)/g, (m, n) => label(+n - 1)));
+}
+function eventRow(x, grouped = false) {
+  const labels = {
+    switch: "Switched",
+    status: "Status",
+    failure: "Issue",
+    reset: "Reset",
+    recovery: "Recovered",
+    limit: "Threshold",
+    report: "Report",
+    restart: "Restart",
+  };
+  const hue = ["failure", "limit"].includes(x.kind)
+    ? "low"
+    : ["reset", "recovery"].includes(x.kind)
+      ? "good"
+      : "muted";
+  return `<div class="log"><time datetime="${new Date(x.t).toISOString()}" title="${date(x.t)} · ${when(x.t)}">${grouped ? "" : date(x.t) + " · "}${when(x.t)}</time><span class="${hue}">${icon(symbols[x.kind] || "activity")}${grouped ? "<small>" + (labels[x.kind] || "Event") + "</small>" : ""}</span><span>${eventCopy(x)}</span></div>`;
 }
 function activity() {
-  const log = d.history
-    .filter(
-      (x) =>
-        filter === "All" ||
-        (filter === "Switches" && x.kind === "switch") ||
-        (filter === "Issues" && ["failure", "limit"].includes(x.kind)) ||
-        (filter === "Resets" && ["reset", "recovery"].includes(x.kind)),
-    )
-    .reverse();
+  const groups = {
+    All: null,
+    Switches: ["switch"],
+    Issues: ["failure", "limit"],
+    Resets: ["reset", "recovery"],
+  };
+  const log = d.history.filter((e) => !groups[filter] || groups[filter].includes(e.kind)).reverse();
+  let lastDay;
+  const events = log
+    .map((item) => {
+      const key = displayDay(item.t);
+      const header = lastDay === key ? "" : `<h2 class="dayHeading">${activityDay(item.t)}</h2>`;
+      lastDay = key;
+      return header + eventRow(item, true);
+    })
+    .join("");
+  const tab = (v) =>
+    `<button data-op="filter:${v}" aria-pressed="${v === filter}" class="${filter === v ? "on" : ""}">${v}</button>`;
   return (
-    `<div class="titleline toolbar"><div class="tabs">${["All", "Switches", "Resets", "Issues"].map((v) => btn("filter:" + v, v, "", filter === v ? "on" : "")).join("")}</div>${grow}<small>${log.length} ${log.length === 1 ? "event" : "events"}</small></div>` +
-    (log.length ? log.map(eventRow).join("") : '<div class="empty">No events in this view.</div>')
+    `<div class="titleline toolbar"><div class="tabs" role="group" aria-label="Filter activity">${Object.keys(groups).map(tab).join("")}</div>${grow}<small>${countText(log.length, "event")}</small></div>` +
+    (events ||
+      `<div class="empty">${icon("history")}<h2>${filter === "All" ? "No activity yet" : "No " + filter.toLowerCase() + " recorded"}</h2><p>${filter === "All" ? "Switches, resets and connection changes will appear here." : "Try another activity filter."}</p>${filter === "All" ? "" : btn("filter:All", "Show all events", "", "link")}</div>`)
   );
 }
 function overviewExtras() {
@@ -58,72 +106,68 @@ function overviewExtras() {
       ? `<section class="agenda"><div class="titleline"><h2>Upcoming resets</h2>${grow}<small>Local time</small></div>${upcoming}</section>`
       : "") +
     (recent.length
-      ? `<section class="recent"><div class="titleline"><h2>Recent activity</h2>${grow}${btn("nav:activity", "View all", "arrow-right", "link")}</div>${recent.map(eventRow).join("")}</section>`
+      ? `<section class="recent"><div class="titleline"><h2>Recent activity</h2>${grow}${btn("nav:activity", "View all", "arrow-right", "link")}</div>${recent.map((item) => eventRow(item)).join("")}</section>`
       : "")
   );
 }
+const points = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const countText = (n, singular, plural = singular + "s") => n + " " + (n === 1 ? singular : plural);
+const elapsed = (minutes) =>
+  minutes < 60
+    ? minutes + " min"
+    : Math.floor(minutes / 60) + "h" + (minutes % 60 ? " " + (minutes % 60) + "m" : "");
+
+function capacityNote(item) {
+  if (!item) return "—";
+  if (item.state === "waiting") {
+    const stamp = resetStamp(item.due);
+    return stamp && item.due > Date.now()
+      ? `<span class="resetEstimate" title="${esc(exactReset(stamp))}">Reset ${esc(stamp.day)} ${esc(stamp.time)}</span>`
+      : "Awaiting reset";
+  }
+  if (item.state === "stale") return "No recent reading";
+  if (item.state !== "estimate") return "Measuring usage";
+  const rates = [points.format(item.shortRate) + " pts/h (5-hour)"];
+  if (item.weekRate != null) rates.push(points.format(item.weekRate) + " pts/h (weekly)");
+  return `<span class="eta" title="${esc(rates.join(" · "))}">About ${elapsed(item.minutes)}</span>`;
+}
+function usageTable() {
+  const usage = new Map(d.stats.usage.map((row) => [row.id, row]));
+  const outlook = new Map((d.capacity || []).map((row) => [row.id, row]));
+  const max = Math.max(100, ...d.stats.usage.flatMap((u) => [u.short, u.week]));
+  const units = (n, key) =>
+    !Number.isFinite(n)
+      ? '<span class="muted" aria-label="No reading">—</span>'
+      : `<div class="units ${key}"><b>${points.format(n)}</b><div aria-hidden="true"><i style="width:${(n / max) * 100}%"></i></div></div>`;
+  return `<table class="totals"><caption>Observed usage in percentage points</caption>
+    <thead><tr><th>Workspace</th><th>5-hour<span> points</span></th><th>Weekly<span> points</span></th><th>Time to threshold</th></tr></thead>
+    <tbody>${group()
+      .map((r) => {
+        const used = usage.get(r.id);
+        const eta = r.excluded || r.disabled ? "Auto off" : capacityNote(outlook.get(r.id));
+        return `<tr><th scope="row"><button class="person" data-op="details:${r.id}" aria-label="Details for ${esc(label(r.id))}">${person(r)}</button><small class="compactEstimate">${eta}</small></th>
+        <td>${units(used?.short, "short")}</td><td>${units(used?.week, "week")}</td><td>${eta}</td></tr>`;
+      })
+      .join("")}</tbody></table>`;
+}
 function reports() {
-  const report = d.report.split("\n");
-  const rows = report
-    .slice(4)
-    .map((line) => line.match(/^#(\d+)\s+([\d.]+) \/ ([\d.]+)/))
-    .filter(Boolean);
-  const max = Math.max(100, ...rows.flatMap((a) => [+a[2], +a[3]]));
-  const units = (val, k) =>
-    '<div class="unit"><b>' +
-    Number(val).toFixed(0) +
-    '</b><i class="' +
-    k +
-    '" style="width:' +
-    Math.round((100 * Number(val)) / max) +
-    '%"></i></div>';
-  const usage = rows
-    .map((a) => {
-      const r = d.rows.find((x) => x.id === +a[1] - 1);
-      return (
-        '<tr><td><div class="person">' +
-        (r ? person(r) : esc(label(+a[1] - 1))) +
-        "</div></td><td>" +
-        units(a[2], "short") +
-        "</td><td>" +
-        units(a[3], "week") +
-        "</td></tr>"
-      );
-    })
-    .join("");
-  const table =
-    '<table class="table usage"><thead><tr><th>Workspace</th><th>5-hour points used</th><th>Weekly points used</th></tr></thead><tbody>' +
-    usage +
-    "</tbody></table>";
-  const summary = report
-    .slice(1, 3)
-    .join(" · ")
-    .split(" · ")
-    .map(
-      (k) =>
-        "<div><b>" + esc(k.split(" ")[0]) + "</b><small>" + esc(k.slice(k.indexOf(" "))) + "</small></div>",
-    )
-    .join("");
-  return (
-    block(
-      "Last 24 hours",
-      summary
-        ? '<div class="metrics">' + summary + "</div>" + (usage ? table : "")
-        : panel(lines("Monitoring has started. Check back after the next refresh.")),
-    ) +
-    block("Capacity forecast", panel(lines(d.forecast).replace(/#(\d+)/g, (m, n) => esc(label(+n - 1))))) +
-    block(
-      "Morning reports",
-      panel(
-        setting(
-          "10 PM to 8 AM",
-          "Saved after the first refresh following 8 AM. Times follow your Windows clock.",
-          btn("reports", "Open folder", "folder-open", "outline"),
-        ),
-      ),
-    ) +
-    "<p>Rates use changes observed during the past hour. A reset or a long gap starts a new estimate. Usage is measured in percentage points.</p>"
-  );
+  const stat = d.stats;
+  const metric = (title, value) => `<div><dt>${title}</dt><dd>${value}</dd></div>`;
+  const history = stat
+    ? `<dl class="dayStats">
+    ${metric("Observed", elapsed(stat.observed))}
+    ${metric("Offline", elapsed(stat.offline))}
+    ${metric("No allowance", elapsed(stat.empty))}
+    ${metric("Switches", stat.switches)}
+    ${metric("Failures", stat.failures)}
+    ${metric("Recoveries", stat.recoveries)}
+    </dl>` + (d.rows.length ? usageTable() : "")
+    : lines(d.report || "Waiting for the first usage check.");
+  return `<div class="titleline reportIntro"><h2>Last 24 hours</h2>${grow}${btn("reports", "Morning reports", "folder-open", "outline", "Open morning reports folder")}</div>
+    ${history}
+    <p class="reportNote">Each point is 1% of an allowance. Totals can exceed 100 after a reset. A dash means there were too few readings.</p>
+    <p class="reportNote">Time to threshold estimates when either limit will reach your switch setting, using up to one hour of recent activity. A reset or a gap longer than 15 minutes starts a new estimate.</p>
+    <div class="reportLink">${icon("moon")}<span>Morning reports cover 10 PM to 8 AM local time.</span>${btn("nav:night", "Overnight settings", "right", "link")}</div>`;
 }
 function nightPage() {
   return (
@@ -238,16 +282,20 @@ function connection() {
 function settings() {
   return (
     block(
-      "Appearance",
-      `<div class="swatches">${["Graphite", "Midnight", "Forest", "Paper"].map((v) => btn("theme:" + v, `<div class="sample" data-theme="${v}"><i></i><div><b></b><b></b><b></b></div></div>${v}`, "", prefs.Theme === v ? "on" : "")).join("")}</div>` +
-        panel(
-          pref("Motion", "Interface animations", "Follows your Windows motion preference.") +
-            setting(
-              "Window size",
-              "Reopens on the last display at the size you chose. Press Ctrl + 0 to reset and center it.",
-              btn("resetSize", "Reset size", "monitor", "outline"),
-            ),
+      "General",
+      panel(
+        setting(
+          "Appearance",
+          "Theme, motion and window size.",
+          btn(
+            "nav:appearance",
+            band(prefs.Theme) + esc(prefs.Theme) + icon("right"),
+            "",
+            "outline pickTheme",
+            "Customize appearance",
+          ),
         ),
+      ),
     ) +
     block(
       "Refresh and notifications",
@@ -427,16 +475,17 @@ function screen() {
       "</div>"
     );
   }
-  const sections = ["settings", "routing", "night", "connection", "updates"];
+  const sections = ["settings", "appearance", "routing", "night", "connection", "updates"];
   return (
     '<div class="preferences"><nav class="sections" aria-label="Settings"><h1>Settings</h1>' +
     sections
-      .map((k) =>
-        btn("nav:" + k, "<span>" + nav[k][0] + "</span>", nav[k][1], k === page ? "on" : "", nav[k][0]),
+      .map(
+        (k) =>
+          `<button data-op="nav:${k}" aria-label="${nav[k][0]}" title="${nav[k][0]}" ${k === page ? 'aria-current="page" class="on"' : ""}>${icon(nav[k][1])}<span>${nav[k][0]}</span></button>`,
       )
       .join("") +
     '</nav><div class="settingsBody">' +
-    { settings, routing, night: nightPage, connection, updates }[page]() +
+    { settings, appearance, routing, night: nightPage, connection, updates }[page]() +
     "</div></div>"
   );
 }

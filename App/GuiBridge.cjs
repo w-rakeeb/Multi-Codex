@@ -303,7 +303,7 @@ function enrich(result, op, stream) {
   if (op === "live" && !observer) return { ...base, live: true };
   if (stream && !["status", "refresh", "checked", "added"].includes(op)) return { ...base, partial: true };
   const history = json(path.join(reports, "observations.json"), { samples: [], events: [] });
-  const dash = require("./Night.cjs").dashboard(history);
+  const dash = require("./Night.cjs").dashboard(history, result.rows);
   const events = (history.events || []).slice(-300).map(({ t, kind, msg }) => ({ t, kind, msg }));
   const initial = !stream || op === "status" || op === "added";
   const series = initial ? makeSeries(history.samples || [], result.rows || []) : undefined;
@@ -311,6 +311,8 @@ function enrich(result, op, stream) {
     ...base,
     series,
     history: events,
+    stats: dash.stats,
+    capacity: dash.capacity,
     report: dash.report,
     forecast: dash.forecast,
     tasks: dash.tasks,

@@ -98,6 +98,36 @@ data.report =
 data.forecast = "Workspace #1 · 3h 26m of usage at this pace\nWorkspace #2 · Insufficient recent changes";
 data.history.push({ kind: "switch", t: now - 230000, msg: "Switched to workspace #1." });
 
+data.stats = {
+  start: now - 86400000,
+  end: now,
+  observed: 685,
+  offline: 3,
+  empty: 12,
+  switches: 5,
+  failures: 1,
+  recoveries: 2,
+  usage: data.rows.map((r, i) => ({
+    id: r.id,
+    short: [36, 85, 26, 95, 100][i],
+    week: [14, 10, 33, 8, 12][i],
+  })),
+};
+data.capacity = data.rows.map((r, i) =>
+  i === 0
+    ? { id: r.id, state: "estimate", minutes: 164, shortRate: 21.5, weekRate: 1.2 }
+    : i < 3
+      ? { id: r.id, state: "measuring" }
+      : { id: r.id, state: "waiting", due: r.shortReset },
+);
+data.history = [
+  { kind: "recovery", t: now - 86400000, msg: "Router · Connected" },
+  { kind: "limit", t: now - 8260000, msg: "Workspace #4 reached the threshold." },
+  { kind: "switch", t: now - 8020000, msg: "Workspace #4 → #3" },
+  { kind: "reset", t: now - 754000, msg: "Workspace #1 allowance increased." },
+  { kind: "switch", t: now - 230000, msg: "Workspace #3 → #1" },
+];
+
 const meta = {
   type: "prefs",
   prefs: {
@@ -113,7 +143,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "4.2.0",
+  version: "4.3.0",
   discord: false,
   classic: false,
   watch: false,
@@ -171,7 +201,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "4.2.0", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "4.3.0", notes: "Release tested" });
           },
         };
       },
@@ -245,7 +275,7 @@ const meta = {
       fixture.routed = 2;
       receiveQA({ type: "live", data: { live: true, ...structuredClone(fixture) } });
     });
-    assert.equal(await p.locator(".feature span").innerText(), "Last used");
+    assert.equal(await p.locator(".feature > div > span").innerText(), "Last used");
     await click("resume");
     await p.evaluate(() => window.receiveQA({ type: "probe", active: false }));
     await click("toggle:seat1");
@@ -307,6 +337,45 @@ const meta = {
     await click("nav:settings");
     await p.selectOption("#interval", "30");
     assert.equal((await action("settings")).val.RefreshSeconds, 30);
+    await click("nav:appearance");
+    assert.equal(await p.locator(".themeOption").count(), 7);
+    const canvas = p.locator("html");
+    const beforeTheme = await canvas.getAttribute("data-theme");
+    const sentPrefs = () => p.evaluate(() => sent.filter((m) => m.op === "settings").length);
+    const beforePreview = await sentPrefs();
+    await p.locator('[data-op="theme:Presence"]').hover();
+    assert.equal(await p.locator(".themePreview").getAttribute("data-theme"), "Presence");
+    assert.equal(await canvas.getAttribute("data-theme"), beforeTheme);
+    await p.evaluate(() => {
+      const snap = structuredClone(fixture);
+      snap.rows[0].updated += 1000;
+      receiveQA({ type: "live", data: { ...snap, live: true } });
+    });
+    assert.equal(await p.locator(".themePreview").getAttribute("data-theme"), "Presence");
+    assert.equal(await sentPrefs(), beforePreview);
+    await p.locator(".previewBar").hover();
+    assert.equal(await p.locator(".themePreview").getAttribute("data-theme"), beforeTheme);
+    await p.locator('[data-op="theme:Midnight"]').focus();
+    await p.keyboard.press("ArrowDown");
+    assert.equal(await p.locator("#themeName").innerText(), "Presence");
+    await p.keyboard.press("Enter");
+    assert.equal(await canvas.getAttribute("data-theme"), "Presence");
+    assert.equal((await action("settings")).val.Theme, "Presence");
+    const accents = await p
+      .locator(".themeOption .paletteBand i:nth-child(3)")
+      .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).backgroundColor));
+    assert.equal(new Set(accents).size, 7);
+    await click("sample:Workspaces");
+    assert.equal(await p.locator(".previewRow:not(.legend)").count(), data.rows.length);
+    for (const theme of ["Tide", "Aubergine", "Paper", "Forest", "Graphite", "Midnight"]) {
+      await click("theme:" + theme);
+      assert.equal(await canvas.getAttribute("data-theme"), theme);
+      assert.equal((await action("settings")).val.Theme, theme);
+      assert.equal(await p.locator('.themeOption[aria-pressed="true"]').count(), 1);
+    }
+    await click("sample:History");
+    assert(await p.locator(".themePreview .plot").isVisible());
+    assert.equal(await sentPrefs(), beforePreview + 7);
     await click("toggle:Motion");
     await click("nav:home");
     assert.equal(await p.locator("html").getAttribute("data-motion"), "off");
@@ -315,7 +384,7 @@ const meta = {
         await new Promise(requestAnimationFrame);
         const nodes = [
           ...document.querySelectorAll(
-            "#bar, #controls button, #nav button, #tools, .toolbar, .chart, #foot, #warning, .cols .rowActions, .sequence, .preferences, .setting, .meter, .detailHead, .titleline, .upcoming, dialog, #pop",
+            "#bar, #nav button, .themeOption, .previewBar, .themeEditor, #tools, .toolbar, .chart, #foot, #warning, .cols .rowActions, .sequence, .preferences, .setting, .meter, .detailHead, .titleline, .upcoming, dialog, #pop",
           ),
         ];
         const out = nodes
@@ -330,6 +399,7 @@ const meta = {
       assert.deepStrictEqual(overflow, [], JSON.stringify({ size: p.viewportSize(), overflow }));
     };
     for (const [width, height] of [
+      [360, 239],
       [360, 262],
       [375, 667],
       [405, 820],
@@ -348,6 +418,14 @@ const meta = {
     ]) {
       await p.setViewportSize({ width, height });
       await withinFrame();
+      if (height === 239)
+        assert(
+          await p.evaluate(
+            () =>
+              document.querySelector(".account").getBoundingClientRect().bottom <=
+              document.querySelector("#foot").getBoundingClientRect().top,
+          ),
+        );
       if (width === 480 || width === 740 || width === 1220)
         assert(
           await p.evaluate(
@@ -379,23 +457,16 @@ const meta = {
     await click("dismiss");
     await p.keyboard.press("Control+0");
     assert(await action("resetSize"));
-    await p.evaluate(() => receiveQA({ type: "frame", maximized: true, frameColor: "#8791a7" }));
-    const line = await p.evaluate(() => {
-      const outline = getComputedStyle(document.body, "::after");
-      return [outline.pointerEvents, outline.boxShadow, outline.inset];
-    });
-    assert.equal(line[0], "none");
-    assert.match(line[1], /rgb\(135, 145, 167\).*1px.*inset/);
-    assert.equal(line[2], "0px");
-    assert.equal(await p.locator("[data-op=max]").getAttribute("title"), "Restore window");
-    await p.evaluate(() => receiveQA({ type: "frame", maximized: false }));
-    assert.equal(await p.locator("[data-op=max]").getAttribute("title"), "Maximize");
+    // Windows owns the caption and all resize targets. The client should never duplicate them.
+    assert.equal(await p.locator('[data-op="min"],[data-op="max"],[data-op="close"]').count(), 0);
     assert.equal(await p.evaluate(() => getComputedStyle(document.body, "::after").content), "none");
     await p.setViewportSize({ width: 360, height: 538 });
     await click("ordering");
     await withinFrame();
     await p.keyboard.press("Escape");
     await click("nav:settings");
+    await withinFrame();
+    await click("nav:appearance");
     await withinFrame();
     await click("resetSize");
     await p.keyboard.press("Escape");
@@ -418,7 +489,23 @@ const meta = {
     await p.getByText("You’re up to date").waitFor();
     await click("nav:reports");
     await withinFrame();
+    assert.equal(await p.locator(".totals tbody tr").count(), 5);
+    assert.equal(await p.locator(".dayStats dd").first().innerText(), "11h 25m");
+    assert.match(await p.locator(".totals").innerText(), /2h 44m/);
+    await click("details:1");
+    assert.equal(await p.locator("#dialogTitle").innerText(), "Studio Lab");
+    await click("dismiss");
     await click("nav:activity");
+    await click("filter:Switches");
+    assert.equal(await p.locator(".log").count(), 2);
+    assert(
+      await p
+        .locator(".records .log > span:last-child")
+        .first()
+        .evaluate((el) => el.clientWidth > 160 && el.clientHeight < 90),
+    );
+    assert.match(await p.locator(".log").first().innerText(), /Personal/);
+    await click("filter:All");
     await withinFrame();
     await click("nav:home");
     await click("details:2");

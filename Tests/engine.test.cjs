@@ -248,3 +248,94 @@ test("chart covers a full day at 15-second refresh, hides gaps and old occupants
   assert.equal(result.at(-2)[2][0][1], -1);
   assert.equal(result.at(-3)[2][0][2], -1);
 });
+
+test("report charts retain measured points and exclude unknown weekly rates and prior logins", () => {
+  const now = Date.now();
+  const row = (id, updated, short, week, extra = {}) => ({
+    id,
+    ready: true,
+    valid: true,
+    updated,
+    short,
+    week,
+    ...extra,
+  });
+  const prev = now - 600000;
+  const samples = [
+    {
+      t: prev,
+      route: "Connected",
+      rows: [
+        row(0, prev, 91, -1),
+        row(1, prev, 80, 60, { ref: "first" }),
+        row(2, prev, 9, 72),
+        row(3, prev, 63, 51),
+        row(4, prev, 80, 80),
+      ],
+    },
+    {
+      t: now,
+      route: "Connected",
+      threshold: 5,
+      rows: [
+        row(0, now, 81, -1),
+        row(1, now, 40, 40, { ref: "new" }),
+        row(2, now, 8, 71, { floor5: 10, shortReset: now + 850000 }),
+        row(3, now, 62, 50, { excluded: true }),
+        row(4, now, 60, 78),
+      ],
+    },
+  ];
+  const events = [
+    { t: prev, kind: "switch" },
+    { t: now - 2000, kind: "reset" },
+  ];
+  const night = require("../App/Night.cjs");
+  const result = night.dashboard({ samples, events });
+  assert.equal(result.stats.observed, 10);
+  assert.equal(result.stats.switches, 1);
+  assert.deepEqual(
+    result.stats.usage.find((r) => r.id === 0),
+    { id: 0, short: 10, week: null },
+  );
+  assert(!result.stats.usage.some((r) => r.id === 1));
+  assert.deepEqual(
+    result.stats.usage.find((r) => r.id === 4),
+    { id: 4, short: 20, week: 2 },
+  );
+  assert.equal(result.capacity[0].weekRate, null);
+  assert.equal(result.capacity[0].shortRate, 60);
+  assert.equal(result.capacity[1].state, "measuring");
+  assert.equal(result.capacity[2].state, "waiting");
+  assert.equal(result.capacity[2].due, now + 850000);
+  assert(!result.capacity.some((r) => r.id === 3));
+  assert(!JSON.stringify(result.capacity).includes('"ref"'));
+  assert(result.report.includes("10 min observed · 0 min offline · 0 min without allowance"));
+  assert(result.report.includes("#5   20 / 2"));
+  assert.equal(night.forecast([], now, 5), "Refresh usage first.");
+});
+
+test("report totals belong to the current login even before its first refresh", () => {
+  const end = Date.now();
+  const sample = (minutes, ref, short) => {
+    const t = end - minutes * 60000;
+    return {
+      t,
+      route: "Connected",
+      rows: [{ id: 1, ref, updated: t, valid: true, ready: true, short, week: -1 }],
+    };
+  };
+  const samples = [sample(24, "old", 95), sample(16, "old", 76), sample(8, "new", 50), sample(0, "new", 44)];
+  const result = night.dashboard({ samples, events: [] });
+  assert.deepEqual(result.stats.usage, [{ id: 1, short: 6, week: null }]);
+  assert.equal(result.capacity[0].shortRate, 45);
+  assert(result.report.includes("#2   6 / —"));
+  const changed = night.dashboard({ samples, events: [] }, [{ id: 1, ref: "replacement" }]);
+  assert.equal(changed.stats.usage.length, 0);
+  assert.equal(changed.capacity.length, 0);
+  for (const updated of [undefined, end + 60000, end - 300000]) {
+    const row = { ...samples.at(-1).rows[0], updated };
+    const stale = night.dashboard({ samples: [{ t: end, rows: [row] }], events: [] });
+    assert.equal(stale.capacity[0].state, "stale");
+  }
+});

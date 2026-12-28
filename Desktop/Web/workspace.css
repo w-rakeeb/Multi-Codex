@@ -1,0 +1,531 @@
+/* App bar. The Windows title bar and caption belong to the native host. */
+#bar {
+  display: flex;
+  padding-inline: var(--pad);
+  height: 100%;
+  color: var(--muted);
+  background: var(--bg);
+}
+#bar #nav {
+  margin: 0;
+  gap: clamp(14px, 2.4vw, 34px);
+}
+#nav button {
+  padding-inline: 0;
+  gap: 8px;
+  font-weight: 460;
+  font-size: 14px;
+}
+#nav button.on {
+  font-weight: 560;
+}
+#nav button::after {
+  background: var(--short);
+  inset-inline: 0;
+}
+#nav button .ico {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+#tools {
+  margin: 0 -6px 0 0;
+  gap: 13px;
+}
+#tools #prefs {
+  width: auto;
+  padding: 0 8px;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 470;
+}
+#tools #prefs.on {
+  color: var(--ink);
+  background: var(--raise);
+}
+#tools #refresh {
+  font-weight: 470;
+}
+#tools #refresh #clock {
+  font-size: 12.5px;
+  min-width: 30px;
+  color: var(--subtle);
+  text-align: left;
+}
+#tools .split {
+  height: 16px;
+  background: var(--border);
+}
+@media (max-width: 740px) {
+  #bar #nav {
+    gap: 15px;
+  }
+  #tools #prefs span,
+  #nav button .ico {
+    display: none;
+  }
+  #tools,
+  .toolbar .titleline {
+    gap: 6px;
+  }
+  #tools .split {
+    display: none;
+  }
+  #tools #prefs {
+    padding: 0;
+    width: 32px;
+  }
+}
+@media (max-width: 520px) {
+  #bar #nav {
+    gap: 14px;
+  }
+  #bar #nav button {
+    width: auto;
+    padding: 0 1px;
+    min-height: 32px;
+    font-size: 12.5px;
+  }
+  #bar #nav button span {
+    display: block;
+  }
+  #bar #nav button::after {
+    inset-inline: 0;
+  }
+  #bar #nav .ico,
+  #tools #refresh > span:not(#clock) {
+    display: none;
+  }
+  #tools #refresh {
+    padding: 0 4px;
+    gap: 6px;
+    min-width: 0;
+  }
+}
+@media (max-width: 405px) {
+  #bar #nav {
+    gap: 11px;
+  }
+  #tools {
+    gap: 1px;
+    margin-right: -4px;
+  }
+  #bar #nav button {
+    font-size: 12px;
+  }
+  #tools #refresh {
+    padding-inline: 2px;
+    gap: 3px;
+  }
+}
+/* Stable monograms, with the same color for an account in every view. */
+.portrait {
+  --mono: var(--short);
+  background: color-mix(in srgb, var(--mono) 14%, var(--surface));
+  color: var(--mono);
+  border-radius: 27%;
+  display: inline-grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mono) 14%, transparent);
+  container-type: inline-size;
+}
+.portrait b {
+  letter-spacing: -0.03em;
+  font:
+    590 clamp(10px, 38cqw, 21px)/1 Geist,
+    "Segoe UI",
+    sans-serif;
+}
+.portrait.tone-1 {
+  --mono: var(--week);
+}
+[data-theme="Paper"] .portrait {
+  color: color-mix(in srgb, var(--mono) 84%, #111);
+}
+.portrait.tone-2 {
+  --mono: var(--good);
+}
+.portrait.tone-3 {
+  --mono: var(--muted-ink);
+}
+.portrait.tone-4 {
+  --mono: color-mix(in srgb, var(--low) 80%, var(--ink));
+}
+.portrait.tone-5 {
+  --mono: color-mix(in srgb, var(--short) 50%, var(--week));
+}
+.feature .portrait {
+  color: var(--mono);
+}
+.feature .portrait b {
+  font-size: clamp(12px, 39cqw, 22px);
+}
+.feature h1 {
+  font-weight: 570;
+}
+.feature .ico {
+  margin-top: 0;
+}
+@media (min-width: 741px) and (min-height: 620px) {
+  .summary {
+    justify-content: center;
+    gap: clamp(13px, 3.6vh, 38px);
+  }
+  .feature {
+    gap: 13px;
+  }
+  .feature .portrait {
+    width: 46px;
+    height: 46px;
+  }
+  .feature .ico {
+    align-self: center;
+  }
+  .feature > div {
+    gap: 1px;
+  }
+  .feature h1 {
+    font-size: clamp(23px, 2.15vw, 31px);
+    line-height: 1.24;
+  }
+  .summary .figures {
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .summary .rate {
+    gap: 4px;
+  }
+  .rate strong {
+    font-weight: 530;
+  }
+  .hero .chart {
+    border-left: 1px solid var(--line);
+    padding-left: clamp(19px, 2.9vw, 46px);
+  }
+  .hero {
+    column-gap: clamp(16px, 2.9vw, 46px);
+  }
+}
+@media (min-width: 741px) and (max-height: 695px) {
+  .summary {
+    gap: 12px;
+  }
+}
+@media (min-width: 741px) and (max-width: 925px) {
+  .hero .chart {
+    padding-left: 16px;
+  }
+  .hero {
+    column-gap: 14px;
+  }
+  .feature .portrait {
+    width: 38px;
+    height: 38px;
+  }
+}
+.rate > span:first-child {
+  font-weight: 480;
+}
+.rate em {
+  font-size: 0.66em;
+  margin-left: 3px;
+  color: var(--muted);
+}
+.tabs {
+  border-radius: 7px;
+  background: transparent;
+  gap: 2px;
+}
+.tabs button {
+  border-radius: 6px;
+  font-weight: 460;
+}
+.tabs button.on {
+  background: var(--raise);
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 570;
+}
+.chart h2 {
+  font-size: 15px;
+  letter-spacing: -0.012em;
+}
+.chart .tabs.range button {
+  padding-inline: 10px;
+  min-width: 38px;
+  min-height: 27px;
+}
+#dialog .tabs.range {
+  gap: 1px;
+}
+/* A continuous meter can still represent a single percent. The marker is
+   the actual switch threshold for that account and period. */
+.account .track {
+  position: relative;
+  mask-image: none;
+  border-radius: 100px;
+  height: 5px;
+}
+.account .track i {
+  border-radius: inherit;
+  transition-duration: 0.25s;
+}
+.track .floor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  left: var(--floor);
+  background: var(--bg);
+  opacity: 0.86;
+}
+.track .floor::before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  background: var(--subtle);
+  top: 0;
+  bottom: 0;
+  left: 1px;
+  opacity: 0.64;
+}
+.account .meter b {
+  font-weight: 570;
+}
+.account::before {
+  inset: 0 -10px;
+  border-radius: 6px;
+}
+.account.active::before {
+  background: var(--active);
+}
+.account.active::after {
+  display: none;
+}
+.account .tag.good::before {
+  background: currentColor;
+  width: 5px;
+  height: 5px;
+}
+.account .tag.warn {
+  color: var(--low);
+}
+.tableHead {
+  color: var(--subtle);
+  font-weight: 460;
+}
+.filter span {
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: var(--subtle);
+  font-size: 14px;
+  padding: 0;
+}
+.toolbar .filter {
+  gap: 8px;
+}
+.toolbar .filter .ico {
+  width: 13px;
+  height: 13px;
+}
+.account .rowActions {
+  gap: 6px;
+}
+.account .rowActions button.use {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--ink);
+  box-shadow: 0 1px 1px #00000008;
+}
+.account .rowActions button.use:enabled:hover {
+  background: var(--action);
+  border-color: transparent;
+  color: var(--on-action);
+}
+.account .rowActions button.use:disabled {
+  background: transparent;
+  border-color: var(--line);
+  box-shadow: none;
+  color: var(--subtle);
+  opacity: 0.74;
+}
+.account .rowActions button.priority {
+  color: var(--short);
+}
+button.toggle[aria-checked="true"],
+.master[aria-checked="true"] .toggle {
+  background: var(--action);
+}
+button.toggle[aria-checked="true"]::after,
+.master[aria-checked="true"] .toggle::after {
+  background: var(--on-action);
+}
+button.toggle[aria-checked="true"]:enabled:hover {
+  background: color-mix(in srgb, var(--action) 91%, var(--ink));
+}
+.account.active .seat button,
+.seat button[aria-checked="true"] {
+  box-shadow: none;
+}
+button.toggle {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.account .person {
+  gap: 11px;
+}
+@media (min-width: 741px) {
+  .account .seat {
+    display: grid;
+    place-items: center;
+  }
+  .account .identity small {
+    font-size: 12.5px;
+  }
+  .person .portrait {
+    width: 34px;
+    height: 34px;
+  }
+  .account .tag {
+    gap: 6px;
+  }
+  .account .handle {
+    gap: 4px;
+    justify-content: center;
+  }
+  .account .meter {
+    gap: 4px;
+  }
+  .tableHead span:first-child,
+  .tableHead span:nth-last-child(2) {
+    text-align: center;
+  }
+  .tableHead span:last-child {
+    text-align: center;
+  }
+}
+@media (max-width: 925px) and (min-width: 741px) {
+  .account .person {
+    gap: 8px;
+  }
+  .account .person .portrait {
+    width: 29px;
+    height: 29px;
+  }
+  .account .identity small {
+    font-size: 11px;
+  }
+  .account .rowActions button.use {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 740px) {
+  .account::before {
+    inset: 0 -7px;
+  }
+  .account .meter .track {
+    height: 4px;
+  }
+}
+@media (max-width: 520px) {
+  .account .person {
+    gap: 6px;
+  }
+}
+#foot .dot.good {
+  box-shadow: none;
+}
+#foot .link {
+  font-weight: 460;
+}
+#foot button:first-child {
+  padding-left: 0;
+  margin-left: 0;
+}
+@media (max-height: 270px) {
+  :root {
+    --top: 35px;
+    --foot: 25px;
+  }
+  .hero {
+    padding: 3px 0 4px;
+  }
+  .hero .summary {
+    min-height: 38px;
+  }
+  .accounts > .toolbar {
+    height: 39px;
+  }
+  #foot .link {
+    min-height: 24px;
+  }
+  #bar #tools button {
+    min-height: 30px;
+  }
+  #bar #nav button {
+    min-height: 30px;
+    font-size: 12.5px;
+  }
+  .hero .feature {
+    margin-block: 0;
+    padding-block: 0;
+  }
+}
+@media (max-width: 740px) and (max-height: 270px) {
+  .accounts .account.cols {
+    height: 84px;
+    row-gap: 5px;
+    padding: 6px 0;
+  }
+}
+@media (min-width: 741px) and (max-height: 270px) {
+  .account.cols {
+    height: 57px;
+  }
+  .tableHead {
+    height: 28px;
+  }
+}
+@media (forced-colors: active) {
+  .account.active::before,
+  .themeOption[aria-pressed="true"],
+  .sections button.on {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  .track,
+  .units > div {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
+  .track i,
+  .units > div i {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .toggle,
+  button.toggle[aria-checked="true"],
+  .master .toggle {
+    forced-color-adjust: none;
+    background: Canvas;
+    outline: 1px solid ButtonText;
+  }
+  button.toggle::after,
+  .master .toggle::after {
+    background: ButtonText;
+  }
+  button.toggle[aria-checked="true"]::after,
+  .master[aria-checked="true"] .toggle::after {
+    background: Highlight;
+  }
+  .paletteBand {
+    forced-color-adjust: none;
+  }
+  .ico {
+    fill: currentColor;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}

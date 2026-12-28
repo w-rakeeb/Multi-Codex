@@ -4,60 +4,27 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shell;
 using System.Windows.Threading;
 using F = System.Windows.Forms;
 
 partial class Relay
 {
-    // A WebView2 child HWND can consume WM_NCHITTEST before WindowChrome sees
-    // it. Keep the outer strip owned by WPF on all four sides, at every DPI.
-    const int BorderDip = 8;
+    // The standard non-client frame belongs to Windows. The WebView fills
+    // the client rectangle only, so Snap, caption targets, window corners,
+    // resizing and high-contrast borders use the user's system settings.
     const int CompactWidth = 376, CompactHeight = 278;
     const int StandardWidth = 1220, StandardHeight = 814;
-    const int WmNcHitTest = 0x84, WmExitSizeMove = 0x232, WmDisplayChange = 0x7e;
+    const int WmExitSizeMove = 0x232, WmDisplayChange = 0x7e;
+    const int DwmDarkMode = 20, DwmCaptionColor = 35, DwmTextColor = 36;
+    const int SystemDefault = -1;
     readonly DispatcherTimer rememberFrame = new() { Interval = TimeSpan.FromMilliseconds(380) };
     static string FrameFile => Path.Combine(Data, "GUI", "window.json");
     sealed record Placement(string Display, double Width, double Height, double X, double Y, bool Maximized);
     Placement? saved;
     bool restoreMaximized, placing, placed, displayChanged;
     IntPtr frameHandle;
-
-    // The outline sits on the existing native resize strip and never takes
-    // pointer input. The WebView fills the work area when maximized.
-    readonly Border perimeter = new()
-    {
-        IsHitTestVisible = false,
-        Focusable = false,
-        SnapsToDevicePixels = true,
-        BorderThickness = new Thickness(1)
-    };
-    string frameColor = "";
-
-    void UpdateOutline()
-    {
-        var hex = prefs.Theme switch
-        {
-            "Midnight" => IsActive ? "#7D8AA1" : "#626C7F",
-            "Paper" => IsActive ? "#89847D" : "#A19C95",
-            "Forest" => IsActive ? "#779788" : "#5F796D",
-            _ => IsActive ? "#918A7E" : "#746E65"
-        };
-        if (SystemParameters.HighContrast)
-        {
-            var c = SystemColors.WindowTextColor;
-            hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-        }
-        if (hex == frameColor) return;
-        frameColor = hex;
-        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        brush.Freeze();
-        perimeter.BorderBrush = brush;
-        PostFrame();
-    }
 
     [StructLayout(LayoutKind.Sequential)]
     struct NativeRect { public int Left, Top, Right, Bottom; }
@@ -67,27 +34,37 @@ partial class Relay
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
 
+    // Match each WebView canvas before it paints its first frame.
+    static readonly System.Collections.Generic.Dictionary<string, int> CanvasColors = new()
+    {
+        ["Graphite"] = 0x1F1E1C,
+        ["Midnight"] = 0x111215,
+        ["Forest"] = 0x121916,
+        ["Paper"] = 0xF8F7F4,
+        ["Presence"] = 0x0F1012,
+        ["Aubergine"] = 0x1C151E,
+        ["Tide"] = 0x0B1B22
+    };
+
     void SetFrameTheme()
     {
-        var color = prefs.Theme switch
-        {
-            "Midnight" => System.Drawing.Color.FromArgb(17, 18, 21),
-            "Paper" => System.Drawing.Color.FromArgb(248, 247, 244),
-            "Forest" => System.Drawing.Color.FromArgb(18, 25, 22),
-            _ => System.Drawing.Color.FromArgb(31, 30, 28)
-        };
+        if (prefs.Theme == null || !CanvasColors.TryGetValue(prefs.Theme, out var rgb)) { prefs.Theme = "Graphite"; rgb = CanvasColors[prefs.Theme]; }
+        var color = System.Drawing.Color.FromArgb(rgb >> 16, rgb >> 8 & 255, rgb & 255);
         var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
         brush.Freeze();
         Background = brush;
-        UpdateOutline();
         view.DefaultBackgroundColor = color;
-        if (frameHandle != IntPtr.Zero)
-        {
-            int dark = prefs.Theme == "Paper" ? 0 : 1;
-            DwmSetWindowAttribute(frameHandle, 20, ref dark, 4);
-        }
-    }
+        if (frameHandle == IntPtr.Zero) return;
 
+        var contrast = SystemParameters.HighContrast;
+        var dark = !contrast && prefs.Theme != "Paper" ? 1 : 0;
+        DwmSetWindowAttribute(frameHandle, DwmDarkMode, ref dark, sizeof(int));
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
+        var caption = contrast ? SystemDefault : System.Drawing.ColorTranslator.ToWin32(color);
+        var text = contrast ? SystemDefault : dark == 1 ? 0xECECEC : 0x262626;
+        DwmSetWindowAttribute(frameHandle, DwmCaptionColor, ref caption, sizeof(int));
+        DwmSetWindowAttribute(frameHandle, DwmTextColor, ref text, sizeof(int));
+    }
     void ConfigureFrame()
     {
         Width = StandardWidth;
@@ -98,14 +75,9 @@ partial class Relay
         SnapsToDevicePixels = true;
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        var surface = new Grid();
-        surface.Children.Add(view);
-        surface.Children.Add(perimeter);
-        Content = surface;
-        Activated += (_, _) => UpdateOutline();
-        Deactivated += (_, _) => UpdateOutline();
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        Content = view;
         SetFrameTheme();
-        view.Margin = new Thickness(BorderDip);
         try
         {
             if (File.Exists(FrameFile)) saved = JsonSerializer.Deserialize<Placement>(File.ReadAllText(FrameFile));
@@ -118,22 +90,13 @@ partial class Relay
             HwndSource.FromHwnd(frameHandle)?.AddHook(FrameMessage);
             SetFrameTheme();
         };
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 0,
-            GlassFrameThickness = new Thickness(0),
-            ResizeBorderThickness = new Thickness(BorderDip),
-            CornerRadius = new CornerRadius(0),
-            UseAeroCaptionButtons = false
-        });
         rememberFrame.Tick += (_, _) => SaveFrame();
         SourceInitialized += (_, _) =>
         {
             if (WindowState != WindowState.Minimized) PlaceFrame(false);
         };
         LocationChanged += (_, _) => RememberSoon();
-        SizeChanged += (_, _) => { if (WindowState == WindowState.Maximized) UpdateInsets(); RememberSoon(); };
-        DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateInsets));
+        SizeChanged += (_, _) => RememberSoon();
         StateChanged += (_, _) =>
         {
             if (WindowState != WindowState.Minimized)
@@ -152,9 +115,6 @@ partial class Relay
                 if (displayChanged)
                     Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefitAfterDisplayChange));
                 restoreMaximized = WindowState == WindowState.Maximized;
-                UpdateInsets();
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateInsets));
-                PostFrame();
                 RememberSoon();
             }
         };
@@ -166,48 +126,19 @@ partial class Relay
         Closing += (_, _) => SaveFrame();
         Closed += (_, _) => rememberFrame.Stop();
     }
-    // Windows can grow a maximized HWND past the monitor on each side.
-    // Keep the embedded client and its title bar within the usable desktop.
-    void UpdateInsets()
-    {
-        if (WindowState == WindowState.Minimized) return;
-        perimeter.Visibility = WindowState == WindowState.Maximized ? Visibility.Collapsed : Visibility.Visible;
-        var inset = new Thickness(BorderDip);
-        if (WindowState == WindowState.Maximized && frameHandle != IntPtr.Zero && GetWindowRect(frameHandle, out var r))
-        {
-            var area = F.Screen.FromHandle(frameHandle).WorkingArea;
-            var scale = Scale();
-            double Visible(int overlap) => Math.Clamp(overlap / scale, 0, 64);
-            inset = new Thickness(Visible(area.Left - r.Left), Visible(area.Top - r.Top), Visible(r.Right - area.Right), Visible(r.Bottom - area.Bottom));
-        }
-        if (view.Margin != inset) view.Margin = inset;
-    }
-
-    void PostFrame() => Post(new { type = "frame", maximized = restoreMaximized, frameColor });
     double Scale() => Math.Max(96, GetDpiForWindow(frameHandle)) / 96d;
 
     IntPtr FrameMessage(IntPtr h, int message, IntPtr wp, IntPtr lp, ref bool handled)
     {
         if (message == WmTimeChange || message == WmSettingChange) RefreshWindowsClock();
-        if (message == WmSettingChange) UpdateOutline();
+        if (message == WmSettingChange) SetFrameTheme();
         if (message == WmExitSizeMove) SaveFrame();
         if (message == WmDisplayChange)
         {
             displayChanged = true;
             Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefitAfterDisplayChange));
         }
-        if (message != WmNcHitTest || IsZoomed(h) || IsIconic(h) || !GetWindowRect(h, out var b)) return IntPtr.Zero;
-        // Signed coordinates support monitors to the left of or above the primary.
-        int x = unchecked((short)lp.ToInt64()) - b.Left, y = unchecked((short)(lp.ToInt64() >> 16)) - b.Top;
-        int right = b.Right - b.Left - 1 - x, bottom = b.Bottom - b.Top - 1 - y;
-        if (Math.Min(Math.Min(x, right), Math.Min(y, bottom)) < 0) return IntPtr.Zero;
-        double factor = Scale();
-        int band = (int)Math.Ceiling(BorderDip * factor), corner = (int)Math.Round(18 * factor);
-        if (x >= band && right >= band && y >= band && bottom >= band) return IntPtr.Zero;
-        handled = true;
-        if (y < corner) return (IntPtr)(x < corner ? 13 : right < corner ? 14 : 12);
-        if (bottom < corner) return (IntPtr)(x < corner ? 16 : right < corner ? 17 : 15);
-        return (IntPtr)(x < band ? 10 : 11);
+        return IntPtr.Zero;
     }
 
     // Windows also notifies minimized and hidden tray windows. Defer any
@@ -216,8 +147,7 @@ partial class Relay
     {
         if (!displayChanged || !IsLoaded || !IsVisible || WindowState == WindowState.Minimized) return;
         displayChanged = false;
-        if (WindowState == WindowState.Maximized) UpdateInsets();
-        else if (placed) PlaceFrame(false);
+        if (placed && WindowState == WindowState.Normal) PlaceFrame(false);
     }
 
     void RememberSoon()
@@ -277,16 +207,9 @@ partial class Relay
             restoreMaximized = WindowState == WindowState.Maximized;
             placed = true;
             displayChanged = false;
-            UpdateInsets();
-            PostFrame();
         }
         finally { placing = false; }
         RememberSoon();
-    }
-    void ToggleMaximized()
-    {
-        if (WindowState == WindowState.Normal) SaveFrame();
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     }
     void Restore()
     {

@@ -16,6 +16,7 @@ const nav = {
   activity: ["Activity", "activity"],
   reports: ["Reports", "usage"],
   settings: ["General", "settings"],
+  appearance: ["Appearance", "palette"],
   routing: ["Routing", "route"],
   night: ["Overnight", "moon"],
   connection: ["Connection", "connect"],
@@ -190,13 +191,17 @@ function rate(r, key) {
 }
 function meter(r, k) {
   const v = Number.isFinite(r[k]) ? r[k] : -1,
-    low = v >= 0 && v <= ((k === "short" ? r.floor5 : r.floor7) ?? d.threshold);
-  return `<div class="meter ${k} ${low ? "low" : ""}"><div><span class="period">${k === "short" ? "5-hour" : "Weekly"}</span><div class="track" role="meter" aria-label="${k === "short" ? "Five-hour" : "Weekly"} remaining" ${v >= 0 ? 'aria-valuenow="' + Math.min(100, v) + '"' : 'aria-valuetext="Unknown"'}><i style="transform:scaleX(${Math.max(0, Math.min(v, 100)) / 100})"></i></div><b>${pct(v)}</b></div>${textTime(r[k + "Reset"])}</div>`;
+    floor = (k === "short" ? r.floor5 : r.floor7) ?? d.threshold,
+    low = v >= 0 && v <= floor;
+  return `<div class="meter ${k} ${low ? "low" : ""}"><div><span class="period">${k === "short" ? "5-hour" : "Weekly"}</span><div class="track" title="Switch at ${floor}% remaining" role="meter" aria-label="${k === "short" ? "Five-hour" : "Weekly"} remaining" ${v >= 0 ? 'aria-valuenow="' + Math.min(100, v) + '"' : 'aria-valuetext="Unknown"'}><i style="transform:scaleX(${Math.max(0, Math.min(v, 100)) / 100})"></i>${floor > 0 && floor < 100 && v >= 0 ? `<span class="floor" aria-hidden="true" style="--floor:${Number(floor)}%"></span>` : ""}</div><b>${pct(v)}</b></div>${textTime(r[k + "Reset"])}</div>`;
+}
+function historyPlot(id, hours) {
+  return `<div class="plot" role="group" tabindex="0" data-account="${id}" data-span="${hours}" aria-label="${esc(label(id))}, remaining allowance over ${hours} hours. Use arrow keys to inspect readings."><canvas aria-hidden="true"></canvas><span class="cursor" hidden></span><div class="tip" hidden></div><div class="noData" hidden>No readings in this period</div></div>`;
 }
 function plot(id, large = false) {
   const periods = [1, 6, 24],
     choice = large ? "zoomSpan:" : "span:";
-  return `<div class="chart"><div class="titleline"><h2>${large ? "Remaining allowance" : "Allowance history"}</h2>${grow}<div class="tabs range">${periods.map((n) => btn(choice + n, n + "h", "", n === span ? "on" : "", "Last " + n + (n === 1 ? " hour" : " hours"))).join("")}</div>${large ? "" : ib("expand:" + id, "expand", "Expand allowance history")}</div><div class="plot" role="group" tabindex="0" data-account="${id}" data-span="${span}" aria-label="${esc(label(id))}, remaining allowance over ${span} hours. Use arrow keys to inspect readings."><canvas aria-hidden="true"></canvas><span class="cursor" hidden></span><div class="tip" hidden></div><div class="noData" hidden>No readings in this period</div></div></div>`;
+  return `<div class="chart"><div class="titleline"><h2>${large ? "Remaining allowance" : "Allowance history"}</h2>${grow}<div class="tabs range">${periods.map((n) => btn(choice + n, n + "h", "", n === span ? "on" : "", "Last " + n + (n === 1 ? " hour" : " hours"))).join("")}</div>${large ? "" : ib("expand:" + id, "expand", "Expand allowance history")}</div>${historyPlot(id, span)}</div>`;
 }
 function hero(r) {
   let mode = !connected()
@@ -390,6 +395,8 @@ function header() {
   actionFeedback();
   const settings = !["home", "activity", "reports"].includes(page);
   $("#prefs").classList.toggle("on", settings);
+  if (settings) $("#prefs").setAttribute("aria-current", "page");
+  else $("#prefs").removeAttribute("aria-current");
   patch(
     $("#nav"),
     ["home", "activity", "reports"]
@@ -466,7 +473,7 @@ function draw(animate = false) {
     oldSpan = oldPlot?.dataset.span;
   const body = $("#page"),
     content =
-      d || ["settings", "updates"].includes(page)
+      d || ["settings", "appearance", "updates"].includes(page)
         ? screen()
         : '<div class="loading">' +
           (alertMsg ? "Check your connection and refresh." : "Reading workspaces…") +
@@ -505,6 +512,7 @@ const motion = () =>
   document.documentElement.dataset.motion === "on" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
 function go(dest) {
   if (!nav[dest]) return;
+  previewing = null;
   page = dest;
   filter = "All";
   $("main").scrollTop = 0;
@@ -723,7 +731,16 @@ function invoke(s, anchor) {
       if (v === "original") items.sort((a, b) => a.id - b.id);
       return saveOrder(items, v !== "adaptive");
     }
+    case "sample":
+      if (v === "History" || v === "Workspaces") {
+        previewPage = v;
+        draw();
+      }
+      return;
     case "theme":
+      if (!themes.includes(v)) return;
+      if (prefs.Theme === v) return previewColor(v);
+      previewing = null;
       prefs.Theme = v;
       document.documentElement.dataset.theme = v;
       savePrefs();
@@ -1093,7 +1110,8 @@ function data(packet, isLive) {
     if (!packet.failed && packet.message && packet.message !== lastMessage) toast(packet.message);
     lastMessage = packet.message;
   }
-  if (isLive && !["home", "routing", "connection"].includes(page) && !dialog.open) return header();
+  if (isLive && !["home", "appearance", "routing", "connection"].includes(page) && !dialog.open)
+    return header();
   const before =
     orderChanged &&
     (page === "home" || page === "routing") &&
@@ -1129,14 +1147,6 @@ function receive(m) {
         draw();
       }
       break;
-    case "frame": {
-      if (m.frameColor) document.documentElement.style.setProperty("--frame-line", m.frameColor);
-      document.documentElement.dataset.maximized = m.maximized ? "yes" : "no";
-      const toggle = $("#controls [data-op=max]");
-      toggle.innerHTML = icon(m.maximized ? "copy" : "square");
-      toggle.title = m.maximized ? "Restore window" : "Maximize";
-      break;
-    }
     case "tick":
       timeLeft = m.left;
       night = m.night;
@@ -1191,8 +1201,5 @@ function receive(m) {
       break;
   }
 }
-$("#controls").innerHTML =
-  ib("min", "minus", "Minimize") + ib("max", "square", "Maximize or restore") + ib("close", "x", "Close");
-
 window.chrome.webview.addEventListener("message", (e) => receive(e.data));
 post("ready");

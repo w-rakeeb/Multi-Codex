@@ -125,7 +125,7 @@ const timeline = (() => {
     for (const v of h < 135 ? [0, 50, 100] : [0, 25, 50, 75, 100]) {
       const yy = Math.round(y(v)) + 0.5;
       g.strokeStyle = color("grid");
-      g.setLineDash(v ? [3, 4] : []);
+      g.setLineDash([]);
       g.beginPath();
       g.moveTo(left, yy);
       g.lineTo(right, yy);
@@ -183,24 +183,14 @@ const timeline = (() => {
           area.lineTo(x(first[0]), base);
           area.closePath();
           g.save();
-          g.clip(area);
           g.fillStyle = tone;
-          g.globalAlpha = 0.052;
-          g.fillRect(left, top, right, base - top);
-          g.globalAlpha = 0.115;
-          g.lineWidth = 0.85;
-          g.strokeStyle = tone;
-          g.beginPath();
-          for (let j = -base; j < right; j += 6) {
-            g.moveTo(j, base);
-            g.lineTo(j + base - top, top);
-          }
-          g.stroke();
+          g.globalAlpha = 0.07;
+          g.fill(area);
           g.restore();
         }
         g.save();
         g.strokeStyle = tone;
-        g.lineWidth = k ? 1.65 : 2;
+        g.lineWidth = k ? 1.55 : 1.95;
         g.lineJoin = "round";
         g.lineCap = "round";
         g.setLineDash(k ? [4, 4] : []);

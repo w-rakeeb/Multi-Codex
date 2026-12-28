@@ -190,7 +190,6 @@ partial class Relay : Window
         var web = view.CoreWebView2;
         web.Settings.AreDevToolsEnabled = false; web.Settings.AreDefaultContextMenusEnabled = false;
         web.Settings.AreHostObjectsAllowed = false; web.Settings.IsStatusBarEnabled = false;
-        web.Settings.IsNonClientRegionSupportEnabled = true;
         web.Settings.IsZoomControlEnabled = false;
         web.NavigationStarting += (_, e) => e.Cancel = e.Uri != Origin + "index.html";
         web.NewWindowRequested += (_, e) => e.Handled = true;
@@ -237,14 +236,11 @@ partial class Relay : Window
         switch (op)
         {
             case "ready":
-                ready = true; OptionsChanged(); PostFrame(); clock.Start();
+                ready = true; OptionsChanged(); clock.Start();
                 await Run("status");
                 if (prefs.RefreshSeconds > 0) due = Environment.TickCount64;
                 return;
             case "resetSize": PlaceFrame(true); return;
-            case "close": Close(); return;
-            case "min": SaveFrame(); WindowState = WindowState.Minimized; return;
-            case "max": ToggleMaximized(); return;
             case "repo": Open(Repo); return;
             case "release": Open(Repo + "/releases/latest"); return;
             case "updates": await Updates(); return;
@@ -257,7 +253,7 @@ partial class Relay : Window
             case "settings":
                 {
                     var next = param.Deserialize<Options>(Json)!;
-                    if (!new[] { 15, 30, 60, 120, 300, 600, 0 }.Contains(next.RefreshSeconds) || !new[] { "Graphite", "Midnight", "Forest", "Paper" }.Contains(next.Theme)) return;
+                    if (!new[] { 15, 30, 60, 120, 300, 600, 0 }.Contains(next.RefreshSeconds) || !CanvasColors.ContainsKey(next.Theme)) return;
                     bool reset = prefs.RefreshSeconds != next.RefreshSeconds;
                     prefs.Live = next.Live; prefs.Theme = next.Theme; SetFrameTheme(); prefs.Motion = next.Motion; prefs.Overnight = next.Overnight; prefs.Alerts = next.Alerts; prefs.Tray = next.Tray; prefs.Background = next.Background; prefs.StartMinimized = next.StartMinimized; prefs.PreferReset = next.PreferReset; prefs.RefreshSeconds = next.RefreshSeconds;
                     Save(prefs); if (reset) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L; OptionsChanged(); return;
