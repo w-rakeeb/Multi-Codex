@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/Data/
+**/Profiles/
+**/Browser/
+**/Reports/
+**/preferences.json
+**/Names.json
+*.bin
+*.log
+*.tmp
+*.zip
+*.user
+*.env
+.vs/
+build/

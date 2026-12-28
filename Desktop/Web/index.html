@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Relay · Workspace Switcher</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="topbar">
+      <div class="logo"><img src="mark.svg" alt="" /><strong>Relay</strong></div>
+      <div class="caption">Workspace Switcher</div>
+      <span class="grow"></span>
+      <div id="controls"></div>
+    </div>
+    <div class="shell">
+      <aside>
+        <nav id="nav" aria-label="Main"></nav>
+        <div class="grow"></div>
+        <div id="side"></div>
+      </aside>
+      <main>
+        <header>
+          <h1 id="title">Workspaces</h1>
+          <span class="grow"></span>
+          <div id="health"></div>
+          <div id="refresh"></div>
+        </header>
+        <div id="warning" role="alert" hidden></div>
+        <div id="page"><div class="loading">Reading workspace data…</div></div>
+      </main>
+    </div>
+    <dialog id="dialog"></dialog>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </body>
+</html>
