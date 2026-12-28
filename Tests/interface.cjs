@@ -113,7 +113,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "4.1.0",
+  version: "4.2.0",
   discord: false,
   classic: false,
   watch: false,
@@ -171,7 +171,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "4.1.0", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "4.2.0", notes: "Release tested" });
           },
         };
       },
@@ -198,6 +198,24 @@ const meta = {
       await p.waitForTimeout(300);
     };
     await p.waitForSelector(".account");
+    assert.equal(await p.locator(".account .resetAt").count(), 10);
+    const firstMeter = p.locator('.account[data-id="0"] .short');
+    await p.evaluate(() => {
+      const t = fixture.rows[0].shortReset;
+      receiveQA({
+        type: "resetClock",
+        resetClock: { [t]: { time: "22.17", day: "Thu", date: "31.12.2026" } },
+      });
+      receiveQA({ type: "tick", left: 11, night: false });
+    });
+    assert.equal(await firstMeter.locator(".resetAt bdi").innerText(), "22.17");
+    assert.equal(await firstMeter.locator(".resetLine").getAttribute("title"), "Thu, 31.12.2026 · 22.17");
+    assert.equal(
+      await firstMeter.locator("time").getAttribute("datetime"),
+      new Date(data.rows[0].shortReset).toISOString(),
+    );
+    assert.match(await firstMeter.locator(".timeLeft").innerText(), /\d+h \d+m/);
+    await p.evaluate(() => receiveQA({ type: "resetClock", resetClock: {} }));
     await p.evaluate(() => window.receiveQA({ type: "probe", active: true }));
     await drag(0, 3);
 
@@ -347,15 +365,32 @@ const meta = {
     }
     await p.locator(".upcoming").first().waitFor();
     assert.equal(await p.locator(".upcoming").first().getAttribute("data-op"), "details:3");
+    await p.evaluate(() => {
+      const t = fixture.rows[3].shortReset;
+      receiveQA({
+        type: "resetClock",
+        resetClock: { [t]: { time: "07.19", day: "Mon", date: "28.12.2026" } },
+      });
+    });
+    assert.match(await p.locator(".upcoming time").first().innerText(), /07\.19/);
     await p.locator(".upcoming").first().click();
+    assert.match(await p.locator("#detail").innerText(), /Mon, 28\.12\.2026 · 07\.19/);
     assert.equal(await p.locator("#dialogTitle").innerText(), "Atlas Team");
     await click("dismiss");
     await p.keyboard.press("Control+0");
     assert(await action("resetSize"));
-    await p.evaluate(() => receiveQA({ type: "frame", maximized: true }));
+    await p.evaluate(() => receiveQA({ type: "frame", maximized: true, frameColor: "#8791a7" }));
+    const line = await p.evaluate(() => {
+      const outline = getComputedStyle(document.body, "::after");
+      return [outline.pointerEvents, outline.boxShadow, outline.inset];
+    });
+    assert.equal(line[0], "none");
+    assert.match(line[1], /rgb\(135, 145, 167\).*1px.*inset/);
+    assert.equal(line[2], "0px");
     assert.equal(await p.locator("[data-op=max]").getAttribute("title"), "Restore window");
     await p.evaluate(() => receiveQA({ type: "frame", maximized: false }));
     assert.equal(await p.locator("[data-op=max]").getAttribute("title"), "Maximize");
+    assert.equal(await p.evaluate(() => getComputedStyle(document.body, "::after").content), "none");
     await p.setViewportSize({ width: 360, height: 538 });
     await click("ordering");
     await withinFrame();
@@ -415,6 +450,19 @@ const meta = {
     assert(await p.locator("#warning").isHidden());
     assert((await p.locator("#foot").innerText()).includes("Live"));
     await withinFrame();
+    await p.evaluate(() => {
+      const copy = structuredClone(fixture);
+      copy.rows[0].shortReset = 0;
+      copy.rows[0].weekReset = Date.now() - 1000;
+      receiveQA({ type: "data", data: copy });
+      receiveQA({ type: "tick", left: 1, night: false });
+    });
+    assert.equal(await firstMeter.locator(".resetUnavailable").innerText(), "Reset unknown");
+    assert.equal(
+      await p.locator('.account[data-id="0"] .week .resetUnavailable').innerText(),
+      "Awaiting reset",
+    );
+    assert.equal(await p.locator('.account[data-id="0"] time').count(), 0);
     await p.evaluate(() => {
       receiveQA({ type: "data", data: { ...structuredClone(fixture), rows: [], series: [], history: [] } });
     });

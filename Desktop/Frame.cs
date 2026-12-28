@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
@@ -25,6 +26,39 @@ partial class Relay
     bool restoreMaximized, placing, placed, displayChanged;
     IntPtr frameHandle;
 
+    // The outline sits on the existing native resize strip and never takes
+    // pointer input. The WebView fills the work area when maximized.
+    readonly Border perimeter = new()
+    {
+        IsHitTestVisible = false,
+        Focusable = false,
+        SnapsToDevicePixels = true,
+        BorderThickness = new Thickness(1)
+    };
+    string frameColor = "";
+
+    void UpdateOutline()
+    {
+        var hex = prefs.Theme switch
+        {
+            "Midnight" => IsActive ? "#7D8AA1" : "#626C7F",
+            "Paper" => IsActive ? "#89847D" : "#A19C95",
+            "Forest" => IsActive ? "#779788" : "#5F796D",
+            _ => IsActive ? "#918A7E" : "#746E65"
+        };
+        if (SystemParameters.HighContrast)
+        {
+            var c = SystemColors.WindowTextColor;
+            hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        }
+        if (hex == frameColor) return;
+        frameColor = hex;
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        perimeter.BorderBrush = brush;
+        PostFrame();
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     struct NativeRect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out NativeRect bounds);
@@ -45,6 +79,7 @@ partial class Relay
         var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
         brush.Freeze();
         Background = brush;
+        UpdateOutline();
         view.DefaultBackgroundColor = color;
         if (frameHandle != IntPtr.Zero)
         {
@@ -63,7 +98,12 @@ partial class Relay
         SnapsToDevicePixels = true;
         ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
-        Content = view;
+        var surface = new Grid();
+        surface.Children.Add(view);
+        surface.Children.Add(perimeter);
+        Content = surface;
+        Activated += (_, _) => UpdateOutline();
+        Deactivated += (_, _) => UpdateOutline();
         SetFrameTheme();
         view.Margin = new Thickness(BorderDip);
         try
@@ -131,6 +171,7 @@ partial class Relay
     void UpdateInsets()
     {
         if (WindowState == WindowState.Minimized) return;
+        perimeter.Visibility = WindowState == WindowState.Maximized ? Visibility.Collapsed : Visibility.Visible;
         var inset = new Thickness(BorderDip);
         if (WindowState == WindowState.Maximized && frameHandle != IntPtr.Zero && GetWindowRect(frameHandle, out var r))
         {
@@ -142,11 +183,13 @@ partial class Relay
         if (view.Margin != inset) view.Margin = inset;
     }
 
-    void PostFrame() => Post(new { type = "frame", maximized = restoreMaximized });
+    void PostFrame() => Post(new { type = "frame", maximized = restoreMaximized, frameColor });
     double Scale() => Math.Max(96, GetDpiForWindow(frameHandle)) / 96d;
 
     IntPtr FrameMessage(IntPtr h, int message, IntPtr wp, IntPtr lp, ref bool handled)
     {
+        if (message == WmTimeChange || message == WmSettingChange) RefreshWindowsClock();
+        if (message == WmSettingChange) UpdateOutline();
         if (message == WmExitSizeMove) SaveFrame();
         if (message == WmDisplayChange)
         {

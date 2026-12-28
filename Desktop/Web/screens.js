@@ -34,18 +34,19 @@ function overviewExtras() {
   const now = Date.now();
   const times = group()
     .flatMap((r) => ["short", "week"].map((k) => ({ r, k, t: r[k + "Reset"] })))
-    .filter(({ r, k, t }) => r.valid && !r.disabled && Number.isFinite(t) && t > now && r[k] >= 0)
+    .filter(({ r, k, t }) => r.valid && !r.disabled && resetStamp(t) && t > now && r[k] >= 0)
     .sort((a, b) => a.t - b.t)
     .slice(0, 5);
   const upcoming = times
     .map(({ r, k, t }) => {
-      const weekly = k === "week";
-      return `<button class="upcoming" data-op="details:${r.id}" title="${esc(label(r.id))} · ${esc(absolute.format(t))}">
-      <time>${when(t)}<small>${date(t)}</small></time>
+      const weekly = k === "week",
+        stamp = resetStamp(t);
+      return `<button class="upcoming" data-op="details:${r.id}" title="${esc(label(r.id))} · ${esc(exactReset(stamp))}">
+      <time datetime="${new Date(t).toISOString()}">${esc(stamp.time)}<small>${esc(stamp.day)}</small></time>
       <span class="resetName">${portrait(r.id)}<b>${esc(label(r.id))}</b></span>
       <span class="windowKey"><i class="lineKey ${weekly ? "k1" : "k0"}"></i>${weekly ? "Weekly" : "5-hour"}</span>
       <span class="balance">${pct(r[k])} left</span>
-      ${textTime(t)}${icon("right")}</button>`;
+      ${textTime(t, true)}${icon("right")}</button>`;
     })
     .join("");
   const recent = d.history

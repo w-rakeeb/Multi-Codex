@@ -24,6 +24,7 @@ Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$node/LICENSE" 
 if ($LASTEXITCODE) { throw 'Engine tests failed.' }
 dotnet publish Desktop/Relay.csproj -c Release -o $dest
 if ($LASTEXITCODE) { throw 'Desktop publish failed.' }
+& ./Tests/reset-clock.ps1 -AssemblyPath "$dest\Codex Multi.dll"
 
 # Never package an installation directory. Only copy source and clean npm dependencies.
 New-Item -ItemType Directory "$dest\App" | Out-Null

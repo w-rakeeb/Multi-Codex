@@ -92,6 +92,7 @@ partial class Relay : Window
             if (ticket != revision || !ready || busy || !prefs.Live || data?["live"]?.GetValue<bool>() != true) return;
             liveStamp = stamp;
             nextLiveCheck = Environment.TickCount64 + 15000;
+            AttachResetClock(data);
             Post(new { type = "live", data });
         }
         catch (Exception) { /* A file can be replaced while it is being read. Retry on the next tick. */ }

@@ -57,17 +57,14 @@ const peak = (r) =>
 const ready = (r) => r.ready && r.valid && !peak(r) && !r.excluded && !r.disabled;
 const auto = () => d.pin < 0;
 
-function duration(t) {
+function timeRemaining(t, now = Date.now()) {
   if (!t) return "Reset unknown";
-  let n = Math.ceil((t - Date.now()) / 1000);
+  let n = Math.ceil((t - now) / 1000);
   if (n <= 0) return "Awaiting reset";
   const day = Math.floor(n / 86400),
     h = Math.floor(n / 3600) % 24,
     m = Math.floor(n / 60) % 60;
-  return (
-    "Resets in " +
-    (day ? day + "d " + h + "h" : h ? h + "h " + m + "m" : m ? m + "m " + (n % 60) + "s" : n + "s")
-  );
+  return day ? day + "d " + h + "h" : h ? h + "h " + m + "m" : m ? m + "m " + (n % 60) + "s" : n + "s";
 }
 function toast(msg) {
   const el = dialog.open ? $("#dialogStatus") : $("#notice");
@@ -121,15 +118,50 @@ const current = () => {
     group()[0]
   );
 };
-const absolute = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-const textTime = (t) =>
-  `<span data-time="${+t || 0}" title="${t > 0 ? esc(absolute.format(t)) : "Reset time unavailable"}">${duration(t)}</span>`;
+// The desktop host formats the actual reset instant with Windows regional
+// settings. The browser fallback keeps the standalone UI tests useful.
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+const calendar = new Intl.DateTimeFormat(undefined, { dateStyle: "short" });
+function resetStamp(t) {
+  if (!Number.isSafeInteger(t) || t <= 0 || t > 253402300799999) return null;
+  return d?.resetClock?.[t] ?? { time: when(t), day: weekday.format(t), date: calendar.format(t) };
+}
+function exactReset(stamp) {
+  return stamp ? stamp.day + ", " + stamp.date + " · " + stamp.time : "Reset time unavailable";
+}
+function textTime(t, standalone = false) {
+  const stamp = resetStamp(t);
+  if (!stamp) return '<span class="resetUnavailable" data-time="0">Reset unknown</span>';
+  const label = esc(exactReset(stamp));
+  const now = Date.now();
+  if (t <= now)
+    return '<span class="resetUnavailable" title="' + label + '" data-time="' + t + '">Awaiting reset</span>';
+  const remaining = timeRemaining(t, now);
+  if (standalone) return '<span data-time="' + t + '">Resets in ' + remaining + "</span>";
+  const iso = new Date(t).toISOString();
+  const wide = stamp.time.length > 9 || stamp.day.length > 4 || /[\u2e80-\uffff]/.test(stamp.time);
+  return (
+    '<span class="resetLine' +
+    (wide ? " wideStamp" : "") +
+    '" data-time="' +
+    t +
+    '" title="' +
+    label +
+    '">' +
+    '<span class="countdown"><span class="resetVerb">Resets </span><span class="resetIn">in </span><span class="timeLeft">' +
+    remaining +
+    "</span></span>" +
+    '<time class="resetAt" datetime="' +
+    iso +
+    '" aria-label="Local reset, ' +
+    label +
+    '"><span class="resetDay">' +
+    esc(stamp.day) +
+    " </span><bdi>" +
+    esc(stamp.time) +
+    "</bdi></time></span>"
+  );
+}
 function person(r, marker = "") {
   return (
     portrait(r.id) +
@@ -336,10 +368,15 @@ function tick() {
   btn.disabled = !!refresh || !!pending;
   btn.classList.toggle("refreshing", !!refresh);
   setText($("#clock"), refresh ? "…" : timeLeft === null ? "" : timeLeft < 0 ? "Off" : timeLeft + "s");
+  const now = Date.now();
   for (const el of document.querySelectorAll("[data-time]")) {
     const t = +el.dataset.time;
-
-    setText(el, duration(t));
+    const value = el.querySelector(".timeLeft");
+    if (value && t > now) setText(value, timeRemaining(t, now));
+    else if (el.classList.contains("resetUnavailable")) {
+      if (t > now) el.outerHTML = textTime(t);
+    } else if (value) el.outerHTML = textTime(t);
+    else setText(el, t > now ? "Resets in " + timeRemaining(t, now) : "Awaiting reset");
   }
 }
 function actionFeedback() {
@@ -474,7 +511,7 @@ function go(dest) {
   draw(true);
 }
 function detailBody(r) {
-  const fmt = (ts) => (ts > 0 ? esc(absolute.format(ts)) : "Unknown");
+  const fmt = (ts) => esc(exactReset(resetStamp(ts)));
   return `<div class="detailHead"><div class="figures">${rate(r, "short")}${rate(r, "week")}</div>${grow}${actions(r, true)}</div>
  ${plot(r.id, true)}
  <div class="resetTimes"><span>5-hour reset <strong>${fmt(r.shortReset)}</strong></span><span>Weekly reset <strong>${fmt(r.weekReset)}</strong></span></div>
@@ -1030,6 +1067,7 @@ function data(packet, isLive) {
       d.route === packet.route &&
       d.pin === packet.pin &&
       d.threshold === packet.threshold &&
+      JSON.stringify(d.resetClock) === JSON.stringify(packet.resetClock) &&
       JSON.stringify(d.rows) === JSON.stringify(packet.rows) &&
       JSON.stringify(d.names) === JSON.stringify(packet.names)
     )
@@ -1085,7 +1123,14 @@ function data(packet, isLive) {
 }
 function receive(m) {
   switch (m.type) {
+    case "resetClock":
+      if (d) {
+        d.resetClock = m.resetClock;
+        draw();
+      }
+      break;
     case "frame": {
+      if (m.frameColor) document.documentElement.style.setProperty("--frame-line", m.frameColor);
       document.documentElement.dataset.maximized = m.maximized ? "yes" : "no";
       const toggle = $("#controls [data-op=max]");
       toggle.innerHTML = icon(m.maximized ? "copy" : "square");

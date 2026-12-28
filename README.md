@@ -29,10 +29,11 @@ To control the same profiles, exit the classic app using its tray menu and choos
 
 ## Resize and arrange the window
 
-Drag any edge or corner to resize. Double-click the empty part of the title bar to maximize or restore. Codex Multi remembers the display, position, size and maximized state. If that display disappears, the saved window fits the available work area.
+A thin outline follows the window in every theme. Drag any edge or corner to resize. Double-click the empty part of the title bar to maximize or restore. Codex Multi remembers the display, position, size and maximized state. If that display disappears, the saved window fits the available work area.
 
 - **Ctrl + 0** or **Settings → General → Reset size** centers the window on the current display and returns to the default size.
 - The minimum window is **376 × 278** at 100% display scaling. Narrow layouts put both allowance meters below each name. Short layouts move the graph behind a chart button. Scroll for additional workspaces.
+- Each five-hour and weekly countdown shows the local reset time beside it. Codex Multi uses the Windows time zone and short time format. Hover over the countdown or open the workspace for the full date and time. A missing reading shows **Reset unknown**. An elapsed countdown shows **Awaiting reset** until the next confirmed reading.
 - Tall windows show upcoming resets in local time and recent activity when space permits. Click a reset to inspect that workspace. A reset time is an estimate. Auto waits for confirmed allowance before selecting a recovered workspace.
 
 <details>
@@ -90,6 +91,8 @@ Use PowerShell 7 on Windows x64, .NET SDK 8, and Node.js 24 with npm.
 ```
 
 The build installs locked dependencies without package install scripts, tests the engine in a separate directory, publishes a self-contained Windows host and creates a ZIP in **build**. The web interface, Geist and Phosphor icons are embedded in the desktop assembly. Runtime and asset notices ship with the package.
+
+To test local reset times, run `./Tests/reset-clock.ps1 -AssemblyPath` followed by the path to the built **Codex Multi.dll** in PowerShell 7. The test leaves Windows settings unchanged.
 
 To run the optional interface checks, use a local Edge installation or set BROWSER_EXE to a Chromium executable. These tests use fictional data on loopback and leave the installed manager alone.
 

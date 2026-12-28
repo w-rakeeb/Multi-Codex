@@ -1946,3 +1946,104 @@ button[aria-busy="true"]::after {
   font-size: 20px;
   letter-spacing: -0.03em;
 }
+
+/* The countdown ticks independently from the Windows clock label. Let the
+   available meter width decide which context words fit alongside them. */
+.resetLine {
+  container: reset / inline-size;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: baseline;
+  line-height: 1.45;
+}
+.resetAt {
+  display: inline-flex;
+  align-items: baseline;
+  color: var(--muted-ink);
+  font-weight: 460;
+  gap: 0.25em;
+}
+.resetAt::before {
+  content: "";
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  margin: 0 0.28em 0.23em 0.53em;
+  flex: none;
+  background: color-mix(in srgb, var(--subtle) 72%, transparent);
+}
+.short .resetDay {
+  display: none;
+}
+@container reset (width < 20em) {
+  .wideStamp .resetVerb {
+    display: none;
+  }
+  .wideStamp .resetIn {
+    text-transform: capitalize;
+  }
+}
+@container reset (width < 17em) {
+  .resetVerb {
+    display: none;
+  }
+  .resetIn {
+    text-transform: capitalize;
+  }
+}
+@container reset (width < 16em) {
+  .wideStamp .resetIn,
+  .wideStamp .resetDay {
+    display: none;
+  }
+}
+@container reset (width < 14em) {
+  .resetIn {
+    display: none;
+  }
+  .resetAt::before {
+    margin-inline: 0.42em 0.17em;
+  }
+}
+@container reset (width < 12.4em) {
+  .resetDay {
+    display: none;
+  }
+}
+@container reset (width < 12em) {
+  .wideStamp .countdown,
+  .wideStamp .resetAt {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+  .wideStamp .resetAt::before {
+    width: 2px;
+    height: 2px;
+    margin-inline: 0.35em 0.1em;
+  }
+}
+@container reset (width < 10.4em) {
+  .countdown,
+  .resetAt {
+    font-size: 11px;
+  }
+  .resetAt::before {
+    width: 2px;
+    height: 2px;
+    margin-inline: 0.35em 0.1em;
+  }
+}
+.resetUnavailable {
+  color: var(--muted);
+}
+/* In a maximized window the WebView reaches the monitor's bounds. A
+   non-interactive inset keeps even the outermost caption pixels usable. */
+html[data-maximized="yes"] body::after {
+  content: "";
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--frame-line, var(--subtle));
+}

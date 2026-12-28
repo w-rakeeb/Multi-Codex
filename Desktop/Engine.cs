@@ -130,6 +130,7 @@ partial class Relay
             if (low && index != warned && prefs.Alerts && route == "Connected" && (action == "refresh" || action == "checked")) tray.ShowBalloonTip(4500, "Low allowance", "Workspace #" + (index + 1) + " has 10% or less remaining.", F.ToolTipIcon.Warning);
             warned = low ? index : -1;
             if (data["events"] is JsonArray a && a.Count > 0 && File.Exists(Hook)) _ = Notify(a.Select(x => x!.GetValue<string>()).ToArray());
+            AttachResetClock(data);
             haveSnapshot = true;
             if (action == "status" || action == "refresh" || action == "checked") OptionsChanged();
             var payload = await Task.Run(() => JsonSerializer.Serialize(new { type = "data", action, data }));
