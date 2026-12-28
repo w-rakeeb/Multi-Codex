@@ -473,8 +473,6 @@ main {
 }
 .portrait {
   display: block;
-  border-radius: 50%;
-  overflow: hidden;
   flex: none;
   width: 35px;
   height: 35px;
@@ -1089,6 +1087,9 @@ button.use .ico {
   color: var(--short);
 }
 .empty > .actionRow {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 8px;
 }
 #warning,

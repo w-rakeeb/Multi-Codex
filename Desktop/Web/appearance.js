@@ -7,18 +7,18 @@ let previewPage = "History",
 
 function previewContents() {
   if (!d?.rows.length)
-    return `<div class="previewEmpty">${icon("layers")}<strong>Codex Multi</strong><span>Workspace colors</span><div><i class="lineKey"></i>5-hour <i class="lineKey k1"></i>Weekly</div></div>`;
+    return `<div class="previewEmpty">${appLogo}<strong>Multi Codex</strong><span>Workspace colors</span><div><i class="lineKey"></i>5-hour <i class="lineKey k1"></i>Weekly</div></div>`;
   if (previewPage === "Workspaces") {
     const rows = group()
       .map(
         (r) =>
-          `<div class="previewRow">${portrait(r.id)}<strong title="${esc(label(r.id))}">${esc(label(r.id))}</strong><span class="primaryInk${r.short >= 0 && r.short <= (r.floor5 ?? d.threshold) ? " previewLow" : ""}">${pct(r.short)}</span><span class="weekInk${r.week >= 0 && r.week <= (r.floor7 ?? d.threshold) ? " previewLow" : ""}">${pct(r.week)}</span></div>`,
+          `<div class="previewRow">${accountLogo}<strong title="${esc(label(r.id))}">${esc(label(r.id))}</strong><span class="primaryInk${r.short >= 0 && r.short <= (r.floor5 ?? d.threshold) ? " previewLow" : ""}">${pct(r.short)}</span><span class="weekInk${r.week >= 0 && r.week <= (r.floor7 ?? d.threshold) ? " previewLow" : ""}">${pct(r.week)}</span></div>`,
       )
       .join("");
     return `<div class="previewList" role="region" tabindex="0" aria-label="Workspace allowance preview"><div class="previewRow legend"><span>Workspace</span><span>5-hour</span><span>Weekly</span></div>${rows}</div>`;
   }
   const r = current();
-  return `<div class="previewAccount">${portrait(r.id)}<strong>${esc(label(r.id))}</strong>${grow}<small>Last 6 hours</small></div>
+  return `<div class="previewAccount">${accountLogo}<strong>${esc(label(r.id))}</strong>${grow}<small>Last 6 hours</small></div>
    <div class="previewValues"><span><i class="lineKey"></i>5-hour <b>${pct(r.short)}</b></span><span><i class="lineKey k1"></i>Weekly <b>${pct(r.week)}</b></span></div>
    ${historyPlot(r.id, 6)}`;
 }

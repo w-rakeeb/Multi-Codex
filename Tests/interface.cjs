@@ -16,9 +16,13 @@ const server = http.createServer((req, res) => {
   }
   res.setHeader(
     "Content-Type",
-    { ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".svg": "image/svg+xml" }[
-      path.extname(f)
-    ] || "text/html",
+    {
+      ".js": "text/javascript",
+      ".css": "text/css",
+      ".woff2": "font/woff2",
+      ".svg": "image/svg+xml",
+      ".png": "image/png",
+    }[path.extname(f)] || "text/html",
   );
   res.end(fs.readFileSync(f));
 });
@@ -143,7 +147,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "4.3.0",
+  version: "4.4.0",
   discord: false,
   classic: false,
   watch: false,
@@ -201,7 +205,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "4.3.0", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "4.4.0", notes: "Release tested" });
           },
         };
       },
@@ -228,6 +232,47 @@ const meta = {
       await p.waitForTimeout(300);
     };
     await p.waitForSelector(".account");
+    assert.equal(await p.title(), "Multi Codex");
+    async function checkLogo(scope, count, file = "codex.png") {
+      const images = p.locator(scope + (file === "codex.png" ? " img.portrait" : " img.appLogo"));
+      assert.equal(await images.count(), count, scope);
+      const valid = await images.evaluateAll(async (nodes, name) => {
+        await Promise.all(nodes.map((node) => node.decode()));
+        return nodes.every(
+          (node) =>
+            node.getAttribute("src") === name &&
+            node.naturalWidth === node.naturalHeight &&
+            node.naturalWidth >= 64 &&
+            node.alt === "" &&
+            !node.draggable &&
+            getComputedStyle(node).pointerEvents === "none",
+        );
+      }, file);
+      assert(valid, scope + " loads the embedded " + file);
+    }
+    await checkLogo(".feature", 1);
+    await checkLogo(".account", data.rows.length);
+    // The picture shares the workspace button's hit target.
+    const target = p.locator('.account[data-id="1"] .portrait');
+    await target.evaluate(async (img) => {
+      await document.fonts.ready;
+      await Promise.all(
+        img
+          .closest("#page")
+          .getAnimations()
+          .map((a) => a.finished),
+      );
+    });
+    const avatar = await target.boundingBox();
+    assert(
+      avatar && avatar.width > 0 && Math.abs(avatar.width - avatar.height) < 0.01,
+      JSON.stringify(avatar),
+    );
+    assert(await target.evaluate((img) => img.offsetWidth === img.offsetHeight));
+    await p.mouse.click(avatar.x + avatar.width / 2, avatar.y + avatar.height / 2);
+    await p.locator("#detail").waitFor();
+    assert.equal(await p.locator("#dialogTitle").innerText(), data.names[1]);
+    await click("dismiss");
     assert.equal(await p.locator(".account .resetAt").count(), 10);
     const firstMeter = p.locator('.account[data-id="0"] .short');
     await p.evaluate(() => {
@@ -338,6 +383,7 @@ const meta = {
     await p.selectOption("#interval", "30");
     assert.equal((await action("settings")).val.RefreshSeconds, 30);
     await click("nav:appearance");
+    await checkLogo(".previewAccount", 1);
     assert.equal(await p.locator(".themeOption").count(), 7);
     const canvas = p.locator("html");
     const beforeTheme = await canvas.getAttribute("data-theme");
@@ -366,6 +412,7 @@ const meta = {
       .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).backgroundColor));
     assert.equal(new Set(accents).size, 7);
     await click("sample:Workspaces");
+    await checkLogo(".previewRow", data.rows.length);
     assert.equal(await p.locator(".previewRow:not(.legend)").count(), data.rows.length);
     for (const theme of ["Tide", "Aubergine", "Paper", "Forest", "Graphite", "Midnight"]) {
       await click("theme:" + theme);
@@ -442,6 +489,7 @@ const meta = {
       }
     }
     await p.locator(".upcoming").first().waitFor();
+    await checkLogo(".upcoming", 5);
     assert.equal(await p.locator(".upcoming").first().getAttribute("data-op"), "details:3");
     await p.evaluate(() => {
       const t = fixture.rows[3].shortReset;
@@ -473,6 +521,7 @@ const meta = {
     assert(await p.locator(".master").isVisible());
     await click("nav:settings");
     await click("nav:routing");
+    await checkLogo(".sequence", data.rows.length);
     await click("shift:2:up");
     assert.deepStrictEqual(
       await p.locator(".sequence[data-id]").evaluateAll((els) => els.map((x) => +x.dataset.id)),
@@ -485,14 +534,18 @@ const meta = {
       await click("nav:" + k);
       await withinFrame();
     }
+    await checkLogo(".productIdentity", 1, "app-icon.png");
+    assert.equal(await p.locator(".productIdentity h3").innerText(), "Multi Codex " + meta.version);
     await click("updates");
     await p.getByText("You’re up to date").waitFor();
     await click("nav:reports");
     await withinFrame();
+    await checkLogo(".totals", data.rows.length);
     assert.equal(await p.locator(".totals tbody tr").count(), 5);
     assert.equal(await p.locator(".dayStats dd").first().innerText(), "11h 25m");
     assert.match(await p.locator(".totals").innerText(), /2h 44m/);
     await click("details:1");
+    await checkLogo("#dialog", 1);
     assert.equal(await p.locator("#dialogTitle").innerText(), "Studio Lab");
     await click("dismiss");
     await click("nav:activity");

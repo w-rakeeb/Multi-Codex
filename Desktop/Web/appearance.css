@@ -350,7 +350,7 @@ button.pickTheme {
   color: var(--ink);
   font-size: 20px;
 }
-.previewEmpty .ico {
+.previewEmpty .appLogo {
   width: 29px;
   height: 29px;
 }

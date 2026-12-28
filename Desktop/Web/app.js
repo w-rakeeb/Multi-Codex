@@ -6,6 +6,10 @@ const $ = (s) => document.querySelector(s),
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
     );
 const icon = (k) => (k ? `<svg class="ico" aria-hidden="true"><use href="#i-${k}"/></svg>` : "");
+// Both assets are local. The adjacent text supplies the accessible name.
+const accountLogo =
+  '<img class="portrait" src="codex.png" alt="" width="35" height="35" draggable="false" />';
+const appLogo = '<img class="appLogo" src="app-icon.png" alt="" width="40" height="40" draggable="false" />';
 const btn = (op, text, ico = "", cl = "", title = "", disabled = false, accessibleName = title) =>
   `<button data-op="${op}" class="${cl}" ${title ? 'title="' + esc(title) + '" aria-label="' + esc(accessibleName) + '"' : ""} ${disabled ? "disabled" : ""}>${icon(ico)}${text}</button>`;
 const ib = (op, ico, title) => btn(op, "", ico, "icon", title);
@@ -76,9 +80,9 @@ function toast(msg) {
   if (el.id !== "notice") $("#notice").classList.remove("show");
   toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
 }
-function modal(title, content) {
+function modal(title, content, leading = "") {
   if (dialog.open) dialog.close();
-  dialog.innerHTML = `<div class="titleline"><h2 id="dialogTitle">${esc(title)}</h2>${grow}${ib("dismiss", "x", "Close dialog")}</div>${content}`;
+  dialog.innerHTML = `<div class="titleline">${leading}<h2 id="dialogTitle">${esc(title)}</h2>${grow}${ib("dismiss", "x", "Close dialog")}</div>${content}`;
   detailId = null;
   dialog.className = "";
   dialog.insertAdjacentHTML("beforeend", '<div id="dialogStatus" role="status"></div>');
@@ -95,7 +99,7 @@ const panel = (body) => '<div class="panel">' + body + "</div>";
 const block = (title, body) => `<section class="block"><h2>${title}</h2>${body}</section>`;
 const chip = (text, ico, cl = "") => `<span class="status ${cl}">${icon(ico)}${text}</span>`;
 function empty() {
-  return `<section class="empty">${icon("layers")}<h1>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h1><p>${meta.watch ? "Refresh the classic manager to populate your workspace list." : "Sign in with Codex or connect an existing manager folder."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Open manager folder", "folder-open", "outline")}</div></section>`;
+  return `<section class="empty">${appLogo}<h1>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h1><p>${meta.watch ? "Refresh the classic manager to populate your workspace list." : "Sign in with Codex or connect an existing manager folder."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Open manager folder", "folder-open", "outline")}</div></section>`;
 }
 
 const group = () =>
@@ -165,7 +169,7 @@ function textTime(t, standalone = false) {
 }
 function person(r, marker = "") {
   return (
-    portrait(r.id) +
+    accountLogo +
     `<div class="identity"><strong title="${esc(label(r.id))}">${esc(label(r.id))}</strong><small><span class="plan">${esc(r.plan)}</span>${marker}</small></div>`
   );
 }
@@ -220,7 +224,7 @@ function hero(r) {
                 ? "First eligible"
                 : "Available";
   return `<section class="hero">
-  <div class="summary"><button class="feature" data-op="details:${r.id}" title="View details for ${esc(label(r.id))}">${portrait(r.id)}<div><span>${mode}</span><h1>${esc(label(r.id))}</h1></div>${icon("right")}</button>
+  <div class="summary"><button class="feature" data-op="details:${r.id}" title="View details for ${esc(label(r.id))}">${accountLogo}<div><span>${mode}</span><h1>${esc(label(r.id))}</h1></div>${icon("right")}</button>
   <div class="figures">${rate(r, "short")}${rate(r, "week")}</div>${btn("expand:" + r.id, "", "usage", "icon chartAccess", "Inspect allowance history")}</div>
   ${plot(r.id)}</section>`;
 }
@@ -528,7 +532,7 @@ function detailBody(r) {
 function detail(id) {
   const r = find(id);
   if (!r) return;
-  modal(label(id), `<div id="detail">${detailBody(r)}</div>`);
+  modal(label(id), `<div id="detail">${detailBody(r)}</div>`, accountLogo);
   dialog.className = "expanded";
   detailId = id;
   timeline.schedule();
@@ -801,7 +805,7 @@ function invoke(s, anchor) {
       if (meta.classic) return handoff();
       modal(
         "Take control of shared profiles?",
-        "<p>Codex Multi will use the same profile store and router. Switching, thresholds and priority changes will apply across projects. Keep the classic app closed.</p>" +
+        "<p>Multi Codex will use the same profile store and router. Switching, thresholds and priority changes will apply across projects. Keep the classic app closed.</p>" +
           footer("take", "Take control"),
       );
       return;
@@ -814,7 +818,7 @@ function invoke(s, anchor) {
     case "detach":
       modal(
         "Disconnect this folder?",
-        "<p>Codex Multi will return to its own profile store. Your original files and router will remain in place.</p>" +
+        "<p>Multi Codex will return to its own profile store. Your original files and router will remain in place.</p>" +
           footer("detachNow", "Disconnect"),
       );
       return;
@@ -826,7 +830,7 @@ function invoke(s, anchor) {
     case "direct":
       if (meta.watch) return handoff();
       modal(
-        { repair: "Repair connection?", reconnect: "Reconnect Codex Multi?", direct: "Use direct mode?" }[op],
+        { repair: "Repair connection?", reconnect: "Reconnect Multi Codex?", direct: "Use direct mode?" }[op],
         "<p>Finish active work first. This changes desktop routing and may interrupt requests. Quit and reopen Codex after the change.</p>" +
           footer("confirm:" + op, "Continue"),
       );
@@ -842,7 +846,7 @@ function invoke(s, anchor) {
     case "discord":
       modal(
         "Discord notifications",
-        '<p>Use a webhook from a private Discord channel. Codex Multi encrypts it for this Windows user. Notifications include workspace numbers and events.</p><input type="password" class="wide" id="field" autocomplete="off" placeholder="Private webhook URL" aria-label="Webhook URL">' +
+        '<p>Use a webhook from a private Discord channel. Multi Codex encrypts it for this Windows user. Notifications include workspace numbers and events.</p><input type="password" class="wide" id="field" autocomplete="off" placeholder="Private webhook URL" aria-label="Webhook URL">' +
           (meta.discord ? btn("forget", "Remove webhook", "", "danger") : "") +
           footer("hook", "Enable alerts"),
       );

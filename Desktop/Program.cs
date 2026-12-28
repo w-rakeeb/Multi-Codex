@@ -124,9 +124,16 @@ partial class Relay : Window
     static void MigrateStartup()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, true);
-        string legacy = "\"" + Path.Combine(Home, "Relay.exe") + "\" --startup";
-        if (key?.GetValue("RelayWorkspaceSwitcher") is string value && string.Equals(value, legacy, StringComparison.OrdinalIgnoreCase))
+        if (key?.GetValue("RelayWorkspaceSwitcher") is not string value) return;
+        // Match the exact command this installation wrote. Leave other copies
+        // and custom startup commands alone, including their extra arguments.
+        foreach (var previous in new[] { "Codex Multi.exe", "Relay.exe" })
+        {
+            string old = "\"" + Path.Combine(Home, previous) + "\" --startup";
+            if (!string.Equals(value, old, StringComparison.OrdinalIgnoreCase)) continue;
             key.SetValue("RelayWorkspaceSwitcher", Startup);
+            break;
+        }
     }
     static bool StartupEnabled() { using var k = Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("RelayWorkspaceSwitcher") as string == Startup; }
     static void Save(Options p)
@@ -155,18 +162,24 @@ partial class Relay : Window
             ThreadPool.RegisterWaitForSingleObject(signal, (_, _) => w.Dispatcher.BeginInvoke(w.Restore), null, -1, false);
             app.Run(w);
         }
-        catch { MessageBox.Show("Extract Codex Multi to a writable folder and make sure Microsoft Edge WebView2 is installed.", "Codex Multi could not open"); }
+        catch { MessageBox.Show("Extract Multi Codex to a writable folder and make sure Microsoft Edge WebView2 is installed.", "Multi Codex could not open"); }
     }
     Relay(Options options, bool startup)
     {
         prefs = options;
-        Title = "Codex Multi";
+        Title = "Multi Codex";
         ConfigureFrame();
-        tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); tray.Text = "Codex Multi"; tray.Visible = true;
+        var iconSize = F.SystemInformation.SmallIconSize;
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("window-icon"))
+            tray.Icon = stream == null
+                ? System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)
+                : new System.Drawing.Icon(stream, iconSize);
+        tray.Text = Title;
+        tray.Visible = true;
         var menu = tray.ContextMenuStrip = new F.ContextMenuStrip();
-        menu.Items.Add("Open Codex Multi", null, (_, _) => Restore());
+        menu.Items.Add("Open Multi Codex", null, (_, _) => Restore());
         menu.Items.Add("Refresh workspaces", null, (_, _) => _ = RefreshAll());
-        menu.Items.Add("Exit Codex Multi", null, (_, _) => { exit = true; Close(); });
+        menu.Items.Add("Exit Multi Codex", null, (_, _) => { exit = true; Close(); });
         tray.DoubleClick += (_, _) => Restore();
         StateChanged += (_, _) => { if (IsLoaded && prefs.Tray && WindowState == WindowState.Minimized) Hide(); };
         Closing += (_, e) =>
@@ -174,13 +187,13 @@ partial class Relay : Window
             if (!exit && prefs.Background) { e.Cancel = true; Hide(); return; }
             if (blocked) { e.Cancel = true; exit = false; Toast("Finishing an account change. Try again shortly."); }
         };
-        Closed += (_, _) => { ready = false; clock.Stop(); shutdown.Cancel(); EndWorker(); tray.Dispose(); SetThreadExecutionState(0x80000000); view.Dispose(); };
+        Closed += (_, _) => { ready = false; clock.Stop(); shutdown.Cancel(); EndWorker(); var icon = tray.Icon; tray.Dispose(); icon?.Dispose(); SetThreadExecutionState(0x80000000); view.Dispose(); };
         clock.Tick += (_, _) => Tick();
         if (startup && prefs.StartMinimized) { ShowActivated = false; WindowState = WindowState.Minimized; }
         Loaded += async (_, _) =>
         {
             if (startup && prefs.StartMinimized && prefs.Tray) Hide();
-            try { await Initialize(); } catch { MessageBox.Show("Codex Multi requires the Microsoft Edge WebView2 Runtime. Verify the installation and reopen Codex Multi.", "Codex Multi"); exit = true; Close(); }
+            try { await Initialize(); } catch { MessageBox.Show("Multi Codex requires the Microsoft Edge WebView2 Runtime. Verify the installation and reopen Multi Codex.", "Multi Codex"); exit = true; Close(); }
         };
     }
     async Task Initialize()
@@ -201,7 +214,7 @@ partial class Relay : Window
             var u = new Uri(e.Request.Uri);
             var file = u.AbsolutePath.TrimStart('/');
             var stream = e.Request.Uri.StartsWith(Origin, StringComparison.Ordinal) ? Assembly.GetExecutingAssembly().GetManifestResourceStream("web/" + file) : null;
-            var type = Path.GetExtension(file) switch { ".css" => "text/css", ".js" => "text/javascript", ".svg" => "image/svg+xml", ".woff2" => "font/woff2", _ => "text/html; charset=utf-8" };
+            var type = Path.GetExtension(file) switch { ".css" => "text/css", ".js" => "text/javascript", ".svg" => "image/svg+xml", ".png" => "image/png", ".woff2" => "font/woff2", _ => "text/html; charset=utf-8" };
             e.Response = env.CreateWebResourceResponse(stream ?? new MemoryStream(), stream == null ? 404 : 200, stream == null ? "Not Found" : "OK", "Content-Type: " + type + "\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'self'; connect-src 'none'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'");
         };
         web.WebMessageReceived += async (_, e) =>
@@ -268,7 +281,7 @@ partial class Relay : Window
                 {
                     var name = param.GetProperty("name").GetString()!.Trim();
                     if (name.Length is < 1 or > 32 || name.Any(char.IsControl)) { Toast("Choose a name between 1 and 32 characters."); return; }
-                    prefs.Names[param.GetProperty("id").GetInt32().ToString()] = name; Save(prefs); OptionsChanged(); Toast("Display name saved in Codex Multi."); return;
+                    prefs.Names[param.GetProperty("id").GetInt32().ToString()] = name; Save(prefs); OptionsChanged(); Toast("Display name saved in Multi Codex."); return;
                 }
         }
         if (busy && !blocked && op != "refresh")

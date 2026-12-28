@@ -91,7 +91,7 @@ function overviewExtras() {
         stamp = resetStamp(t);
       return `<button class="upcoming" data-op="details:${r.id}" title="${esc(label(r.id))} · ${esc(exactReset(stamp))}">
       <time datetime="${new Date(t).toISOString()}">${esc(stamp.time)}<small>${esc(stamp.day)}</small></time>
-      <span class="resetName">${portrait(r.id)}<b>${esc(label(r.id))}</b></span>
+      <span class="resetName">${accountLogo}<b>${esc(label(r.id))}</b></span>
       <span class="windowKey"><i class="lineKey ${weekly ? "k1" : "k0"}"></i>${weekly ? "Weekly" : "5-hour"}</span>
       <span class="balance">${pct(r[k])} left</span>
       ${textTime(t, true)}${icon("right")}</button>`;
@@ -182,7 +182,7 @@ function nightPage() {
         setting(
           "Router recovery",
           meta.watch
-            ? "The classic manager owns the router. Codex Multi only monitors this connection."
+            ? "The classic manager owns the router. Multi Codex only monitors this connection."
             : "After two offline checks, restart the router on its original port only if it has stopped.",
           chip(
             meta.watch ? "Monitoring" : night && prefs.RefreshSeconds ? "Armed" : "Standby",
@@ -214,7 +214,7 @@ function nightPage() {
         ),
       ),
     ) +
-    "<p>Keep Codex running for local scheduled tasks. Review interrupted work before restarting it. Codex Multi does not replay tasks.</p>"
+    "<p>Keep Codex running for local scheduled tasks. Review interrupted work before restarting it. Multi Codex does not replay tasks.</p>"
   );
 }
 function connection() {
@@ -223,8 +223,8 @@ function connection() {
       "Workspace source",
       panel(
         setting(
-          meta.shared ? "Classic manager" : "Codex Multi profiles",
-          meta.shared ? esc(prefs.Manager) : "Separate storage in the Data folder beside Codex Multi.",
+          meta.shared ? "Classic manager" : "Multi Codex profiles",
+          meta.shared ? esc(prefs.Manager) : "Separate storage in the Data folder beside Multi Codex.",
           meta.shared
             ? btn("detach", "Disconnect folder", "", "outline")
             : btn("link", "Open folder", "folder-open", "outline"),
@@ -236,7 +236,7 @@ function connection() {
                   ? "Exit the classic manager from its tray menu before taking control."
                   : meta.watch
                     ? "Shared routing is read-only. Taking control enables account changes."
-                    : "Codex Multi can now change the shared router and its workspace policies.",
+                    : "Multi Codex can now change the shared router and its workspace policies.",
                 btn(
                   meta.watch ? "control" : "observe",
                   meta.watch ? "Take control" : "Switch to read-only",
@@ -306,7 +306,7 @@ function settings() {
           setting(
             "Refresh interval",
             meta.watch
-              ? "How often Codex Multi reads the latest classic snapshot."
+              ? "How often Multi Codex reads the latest classic snapshot."
               : "Check all saved workspaces for updated limits and resets.",
             `<select id="interval" aria-label="Refresh interval">${[15, 30, 60, 120, 300, 600, 0].map((n) => `<option value="${n}" ${n === prefs.RefreshSeconds ? "selected" : ""}>${!n ? "Manual checks" : n < 60 ? n + " seconds" : n === 60 ? "1 minute" : n / 60 + " minutes"}</option>`).join("")}</select>`,
           ) +
@@ -326,12 +326,12 @@ function settings() {
         pref(
           "Background",
           "Keep running after closing the window",
-          "Right-click the tray icon and choose Exit Codex Multi to quit.",
+          "Right-click the tray icon and choose Exit Multi Codex to quit.",
         ) +
           pref("Tray", "Minimize to the system tray") +
           setting(
             "Launch at sign-in",
-            "Starts Codex Multi under your Windows account.",
+            "Starts Multi Codex under your Windows account.",
             toggle("startup", "Launch at sign-in", meta.login),
           ) +
           pref("StartMinimized", "Start minimized at sign-in"),
@@ -344,11 +344,8 @@ function updates() {
     block(
       "App updates",
       panel(
-        setting(
-          "Codex Multi " + esc(meta.version),
-          "Windows · x64",
-          btn("updates", checking ? "Checking…" : "Check for updates", "refresh-cw", "outline", "", checking),
-        ) +
+        `<div class="setting"><div class="productIdentity">${appLogo}<div><h3>Multi Codex ${esc(meta.version)}</h3><p>Windows · x64</p></div></div>
+          ${btn("updates", checking ? "Checking…" : "Check for updates", "refresh-cw", "outline", "", checking)}</div>` +
           (update
             ? setting(
                 update.error

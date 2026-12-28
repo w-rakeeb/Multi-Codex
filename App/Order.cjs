@@ -118,7 +118,7 @@ async function configure(serialized, data) {
         const mine = x.tags.includes(exclude);
         if (typeof r.wasExcluded === "boolean" && r.wasExcluded !== mine)
           throw Error("Auto membership changed. Refresh and retry.");
-        if (r.excluded && x.paused && !mine) throw Error("This account is paused outside Codex Multi.");
+        if (r.excluded && x.paused && !mine) throw Error("This account is paused outside Multi Codex.");
         if (r.excluded || x.tags.includes(hold)) clean(x);
         x.tags = x.tags.filter((t) => !t.startsWith(rank) && !t.startsWith(slot) && t !== exclude);
         if (mine) x.paused = false;
