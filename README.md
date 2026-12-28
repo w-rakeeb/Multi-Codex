@@ -1,8 +1,8 @@
 # Multi Codex
 
-Multi Codex is the new name for Codex Multi. Monitor five-hour and weekly Codex allowances on Windows. Set a workspace order, skip individual accounts or choose which eligible workspace to use next while keeping automatic switching on.
+Track five-hour and weekly Codex usage on Windows. Pin a workspace, choose the next one or let Multi Codex switch automatically.
 
-[Download the Windows x64 ZIP](https://github.com/w-rakeeb/Workspace-Switcher/releases/latest) · [Report a problem](https://github.com/w-rakeeb/Workspace-Switcher/issues)
+[Download the Windows x64 ZIP](https://github.com/w-rakeeb/Multi-Codex/releases/latest) · [Report a problem](https://github.com/w-rakeeb/Multi-Codex/issues)
 
 ![Multi Codex in Presence with a six-hour allowance chart and five workspaces](Media/Workspaces.png)
 
