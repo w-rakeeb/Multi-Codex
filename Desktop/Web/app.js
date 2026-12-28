@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s),
       /[&<>"']/g,
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
     );
-const icon = (k) => (k ? `<svg class="ico" aria-hidden="true"><use href="icons.svg#i-${k}"/></svg>` : "");
+const icon = (k) => (k ? `<svg class="ico" aria-hidden="true"><use href="#i-${k}"/></svg>` : "");
 const btn = (op, text, ico = "", cl = "", title = "", disabled = false) =>
   `<button data-op="${op}" class="${cl}" ${title ? 'title="' + esc(title) + '" aria-label="' + esc(title) + '"' : ""} ${disabled ? "disabled" : ""}>${icon(ico)}${text}</button>`;
 const ib = (op, ico, title) => btn(op, "", ico, "icon", title);
@@ -29,6 +29,7 @@ let meta = {},
   span = 6,
   timeLeft = null,
   busy = false,
+  pendingRoute = null,
   night = false,
   toastTimer,
   order,
@@ -40,14 +41,15 @@ let meta = {},
   alertMsg = "",
   noNode = false;
 const grow = '<span class="grow"></span>';
-const palette = ["#92bdff", "#83e3bd", "#ecad88", "#e1a3d3", "#b7b1ff", "#e3ce82"];
+const palette = ["#cac3b5", "#c1cac1", "#d2c3b9", "#b9c5ce", "#d4c9b2", "#cbc2cd"];
 const when = (n) =>
   new Date(n).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 const date = (n) => new Date(n).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const label = (id) => prefs.Names?.[id] || d?.names?.[id] || "Workspace " + (id + 1);
 const pct = (n) => (n < 0 ? "—" : Math.round(n) + "%");
 const peak = (r) =>
-  d?.threshold > 0 && ((r.short >= 0 && r.short <= d.threshold) || (r.week >= 0 && r.week <= d.threshold));
+  (r.short >= 0 && r.short <= (r.floor5 ?? d.threshold)) ||
+  (r.week >= 0 && r.week <= (r.floor7 ?? d.threshold));
 const ready = (r) => r.ready && r.valid && !peak(r) && !r.excluded && !r.disabled;
 const selected = () => (d.pin >= 0 ? d.pin : d.routed);
 const auto = () => d.pin < 0;
@@ -94,8 +96,27 @@ function person(r, big = false) {
         .toUpperCase() || "W";
   return `<span class="avatar" style="--tint:${palette[r.id % palette.length]}">${esc(initials)}</span><div><span class="${big ? "bigName name" : "name"}" title="${esc(name)}">${esc(name)}</span><small>${esc(r.plan)}${big ? " · " + (auto() ? "Last used" : "Pinned") : ""}</small></div>`;
 }
-function meter(value, reset, style) {
-  return `<div class="meter" title="${reset ? esc(new Date(reset).toLocaleString()) : "Reset unavailable"}"><div class="amount"><b>${pct(value)}</b><div class="track ${style} ${value <= d.threshold ? "hold" : ""}"><i style="transform:scaleX(${Math.min(100, Math.max(0, value)) / 100})"></i></div></div><small data-time="${reset}">${duration(reset)}</small></div>`;
+function meter(value, reset, style, floor) {
+  const low = value >= 0 && value <= floor;
+  const at = reset ? esc(new Date(reset).toLocaleString()) : "Reset unavailable";
+  return (
+    '<div class="meter" title="Reset · ' +
+    at +
+    '"><div class="amount"><div class="track ' +
+    style +
+    (low ? " hold" : "") +
+    '"><i style="transform:scaleX(' +
+    Math.max(0, Math.min(100, value)) / 100 +
+    ')"></i></div><b class="' +
+    (low ? "low" : "") +
+    '">' +
+    pct(value) +
+    '</b></div><small data-time="' +
+    reset +
+    '">' +
+    duration(reset) +
+    "</small></div>"
+  );
 }
 function status(r) {
   if (r.disabled || r.excluded) return chip(r.excluded ? "Excluded" : "Disabled", "circle-off", "muted");
@@ -107,10 +128,46 @@ function status(r) {
     return chip(auto() ? "Last used" : "Pinned", auto() ? "activity" : "pin", "good");
   return chip("Available", "circle-check", "muted");
 }
+function rowActions(r) {
+  const name = label(r.id);
+  let action = "";
+  if (d.route === "Connected" && !meta.watch) {
+    if (r.id === d.pin) {
+      action = btn(
+        "automatic",
+        "Unpin",
+        "pin-off",
+        "quick outline",
+        "Unpin " + name + " and resume automatic switching",
+      );
+    } else if (ready(r)) {
+      action = auto()
+        ? btn("quick:" + r.id, "Pin", "pin", "quick", "Pin " + name + " and pause automatic switching")
+        : btn("quick:" + r.id, "Switch", "arrow-right", "quick", "Switch to " + name + " and keep it pinned");
+    }
+  }
+  return '<div class="rowActions">' + action + ib("details:" + r.id, "ellipsis", "Manage " + name) + "</div>";
+}
+function routingControl(current) {
+  if (meta.watch || d.route !== "Connected") return btn("nav:connection", "Connection", "unplug", "outline");
+  const hint = !auto()
+    ? "Resume automatic switching"
+    : current && ready(current)
+      ? "Turn off automatic switching and pin " + label(current.id)
+      : "Choose an available workspace to pin";
+  return (
+    '<div class="autoControl" title="' +
+    esc(hint) +
+    '">Automatic' +
+    toggle("automatic", "Automatic switching", auto()) +
+    "</div>"
+  );
+}
 function tick() {
+  const task = pendingRoute?.op || busy;
   if ($("#clock"))
     $("#clock").textContent = busy
-      ? "Refreshing…"
+      ? { switch: "Switching…", automatic: "Unpinning…" }[task] || "Refreshing…"
       : timeLeft === null
         ? ""
         : timeLeft < 0
@@ -133,17 +190,37 @@ function buildNav() {
       name,
     );
   }
+  $("#version").textContent = meta.version || "";
   $("#nav").innerHTML = Object.keys(nav).slice(0, 6).map(item).join("");
   $("#side").innerHTML =
     item("updates") +
     item("settings") +
-    `<div class="sideStatus"><div class="align">${icon("moon-star")}<span id="nightText">${nightText()}</span></div><small>Relay ${esc(meta.version)}${meta.watch ? " · Live view" : ""}</small></div>`;
+    `<div class="sideStatus"><div class="align">${icon("moon-star")}<span id="nightText">${nightText()}</span></div><small>Codex Multi ${esc(meta.version)}${meta.watch ? " · Live view" : ""}</small></div>`;
+  document.body.dataset.page = page;
   $("#title").textContent = nav[page][0];
 }
 function header() {
+  const live = d && d.route === "Connected" && prefs.Live !== false && !meta.watch && !d.failed;
   $("#health").innerHTML = d
-    ? `<i class="dot ${d.route === "Connected" ? "good" : "low"}"></i>${esc(d.route)}`
+    ? '<span title="' +
+      (live ? "Connected · Watching local usage changes" : "Router status") +
+      '"><i class="dot ' +
+      (d.route === "Connected" ? "good" : "low") +
+      '"></i>' +
+      (live ? "Live" : esc(d.route)) +
+      "</span>"
     : "";
+  if (
+    $("#refresh button") &&
+    $("#refresh button").disabled === !!busy &&
+    $("#refresh").dataset.watch === String(meta.watch) &&
+    !alertMsg &&
+    $("#warning").hidden
+  ) {
+    tick();
+    return;
+  }
+  $("#refresh").dataset.watch = String(meta.watch);
   $("#refresh").innerHTML =
     `<small id="clock"></small>` +
     btn(
@@ -159,103 +236,298 @@ function header() {
     esc(alertMsg) + (noNode ? " " + btn("node", "Get Node.js", "arrow-up-right", "link") : "");
   tick();
 }
+function workspaceRow(r) {
+  const current = r.id === selected() && d.route === "Connected";
+  return (
+    '<tr data-id="' +
+    r.id +
+    '" class="' +
+    (current ? "currentRow" : "") +
+    '"><td>' +
+    btn("details:" + r.id, person(r), "", "person") +
+    "</td><td>" +
+    meter(r.short, r.shortReset, "", r.floor5 ?? d.threshold) +
+    "</td><td>" +
+    meter(r.week, r.weekReset, "week", r.floor7 ?? d.threshold) +
+    "</td><td>" +
+    status(r) +
+    "</td><td>" +
+    rowActions(r) +
+    "</td></tr>"
+  );
+}
+function currentInfo(r, count) {
+  if (!r) return "<h2>Waiting for a request</h2><p>" + count + " available workspaces</p>";
+  const state = d.route !== "Connected" ? "Routing paused" : auto() ? "Last used" : "Pinned workspace";
+  return (
+    '<div class="mode">' +
+    icon(auto() ? "activity" : "pin") +
+    "<span>" +
+    state +
+    "</span></div>" +
+    '<div class="currentName" title="' +
+    esc(label(r.id)) +
+    '">' +
+    esc(label(r.id)) +
+    "</div>" +
+    '<div class="stats">' +
+    ["short", "week"]
+      .map(
+        (key, i) =>
+          '<div><span><i class="key ' +
+          (i ? "week" : "") +
+          '"></i>' +
+          (i ? "Weekly" : "5-hour") +
+          "</span><b>" +
+          pct(r[key]) +
+          "</b></div>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
 function home() {
   if (!d.rows.length) return empty();
   const current = d.rows.find((x) => x.id === selected()),
     count = d.rows.filter(ready).length;
   const rows = d.rows.filter((x) => filter === "All" || (filter === "Available" ? ready(x) : !ready(x)));
   const last = Math.max(...d.rows.map((r) => r.updated));
-  return `<section class="spot">
- <div class="identity"><div class="trackLabel">${d.route !== "Connected" ? "Routing paused" : auto() ? "Automatic routing" : "Manual routing"}</div>
- ${
-   current
-     ? `<div class="person">${person(current, true)}</div>
- <div class="stats"><div><span><i class="key"></i>5-hour</span><br><b>${pct(current.short)}</b></div><div><span><i class="key week"></i>Weekly</span><br><b>${pct(current.week)}</b></div></div>`
-     : `<h2>No recent requests</h2><p>${count} workspaces available</p>`
- }</div>
- <div class="graph"><div class="titleline"><strong>Allowance remaining</strong>${grow}<div class="tabs">${[1, 6, 24].map((n) => btn("span:" + n, n + "h", "", span === n ? "on" : "")).join("")}</div></div><div class="chart" id="graph"></div></div></section>
- <div class="titleline toolbar"><div class="tabs">${[
-   ["All", d.rows.length],
-   ["Available", count],
-   ["Limited", d.rows.length - count],
- ]
-   .map(([k, n]) =>
-     btn("filter:" + k, k + ' <span class="count">' + n + "</span>", "", filter === k ? "on" : ""),
-   )
-   .join(
-     "",
-   )}</div><div class="tools">${btn("threshold", "Threshold " + (d.threshold < 0 ? "· Mixed" : d.threshold + "%"), "sliders-horizontal", "outline")}${btn(auto() ? "nav:routing" : "automatic", auto() ? "Routing" : "Use automatic", "shuffle", "outline")}</div></div>
- <table class="table"><colgroup><col style="width:25%"><col style="width:26%"><col style="width:26%"><col><col style="width:38px"></colgroup>
- <thead><tr><th>Workspace</th><th>5-hour remaining</th><th>Weekly remaining</th><th>Status</th><th aria-label="Actions"></th></tr></thead>
- <tbody>${rows.map((r) => `<tr class="${r.id === selected() && d.route === "Connected" ? "currentRow" : ""}"><td>${btn("details:" + r.id, person(r), "", "person")}</td><td>${meter(r.short, r.shortReset, "")}</td><td>${meter(r.week, r.weekReset, "week")}</td><td>${status(r)}</td><td>${ib("details:" + r.id, "ellipsis", "Manage " + label(r.id))}</td></tr>`).join("")}</tbody></table>
- ${rows.length ? "" : '<div class="empty">No workspaces in this filter.</div>'}
- <div class="tablefoot"><span>${last ? "Updated " + when(last) : "Waiting for usage"}</span>${grow}${meta.watch ? btn("nav:connection", "Live view · Manage connection", "eye", "link") : btn("signin", "Add workspace", "plus", "link")}</div>`;
+  const filters = [
+    ["All", d.rows.length],
+    ["Available", count],
+    ["Limited", d.rows.length - count],
+  ]
+    .map(([k, n]) =>
+      btn("filter:" + k, k + ' <span class="count">' + n + "</span>", "", filter === k ? "on" : ""),
+    )
+    .join("");
+  const ranges = [1, 6, 24]
+    .map((n) =>
+      btn("span:" + n, n + "h", "", span === n ? "on" : "", "Last " + n + (n === 1 ? " hour" : " hours")),
+    )
+    .join("");
+  return (
+    '<section class="spot"><div class="identity">' +
+    currentInfo(current, count) +
+    '</div><div class="graph"><div class="titleline"><strong>Allowance remaining</strong>' +
+    grow +
+    '<div class="tabs ranges">' +
+    ranges +
+    '</div></div><div class="chart" id="graph" tabindex="0" role="group" aria-label="Allowance history. Use left and right arrow keys for recorded values."></div></div></section>' +
+    '<div class="titleline toolbar"><div class="tabs filters">' +
+    filters +
+    '</div><div class="tools">' +
+    btn(
+      "threshold",
+      "Threshold " + (d.threshold < 0 ? "· Mixed" : d.threshold + "%"),
+      "sliders-horizontal",
+      "outline",
+    ) +
+    routingControl(current) +
+    "</div></div>" +
+    '<div class="tableFrame"><table class="table workspaces"><colgroup><col class="nameCol"><col><col><col class="stateCol"><col class="actionsCol"></colgroup><thead><tr><th>Workspace</th><th>5-hour remaining</th><th>Weekly remaining</th><th>Status</th><th aria-label="Actions"></th></tr></thead><tbody>' +
+    rows.map(workspaceRow).join("") +
+    "</tbody></table>" +
+    (rows.length ? "" : '<div class="empty">No workspaces in this filter.</div>') +
+    "</div>" +
+    '<div class="tablefoot"><span>' +
+    (last ? "Updated " + when(last) : "Waiting for usage") +
+    "</span>" +
+    grow +
+    (meta.watch
+      ? btn("nav:connection", "Live view · Manage connection", "eye", "link")
+      : btn("signin", "Add workspace", "plus", "link")) +
+    "</div>"
+  );
 }
 function empty() {
   return `<section class="empty">${icon("layers")}<h2>${meta.watch ? "Waiting for a usage snapshot" : "Connect a workspace"}</h2><p>${meta.watch ? "Refresh the classic manager to populate your workspace list." : "Sign in with Codex or connect an existing manager folder."}</p><div class="actionRow">${meta.watch ? btn("nav:connection", "Connection") : btn("signin", "Sign in", "log-in", "primary") + btn("link", "Open manager folder", "folder-open", "outline")}</div></section>`;
 }
+// Percentages are observations, not interpolated usage. A gap ends the path.
+const recent = [];
+let graphMinute = -1;
+function samples(id, start, now) {
+  const points = [new Map(), new Map()];
+  const active = d.rows.find((r) => r.id === id);
+  if (!active) return [[], []];
+  function add(row, t) {
+    if (!row) return;
+    for (let k = 0; k < 2; k++) {
+      const at = Math.min(t, row[k + 3] || t),
+        value = row[k + 1];
+      if (at < start || at > now || !Number.isFinite(at)) continue;
+      const point = Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+      if (point !== null || !points[k].has(at)) points[k].set(at, point);
+    }
+  }
+  for (const [t, , rows] of d.series || [])
+    if (t >= start)
+      add(
+        rows.find((r) => r[0] === id),
+        t,
+      );
+  for (const p of recent) if (p.id === id && p.ref === active.ref && p.t >= start) add(p.values, p.t);
+  const values = reading(active);
+  add(values, now);
+  return points.map((m) => Array.from(m).sort((a, b) => a[0] - b[0]));
+}
+function reading(r) {
+  return [r.id, r.valid ? r.short : -1, r.valid ? r.week : -1, r.shortAt || r.updated, r.weekAt || r.updated];
+}
 function graph() {
+  graphMinute = Math.floor(Date.now() / 60000);
   const el = $("#graph");
   if (!el || !d) return;
   const now = Date.now(),
     start = now - span * 3600000;
-  const pts = d.series
-    .filter((s) => s[0] >= start && s[0] <= now)
-    .map((s) => [s[0], ...(s[2].find((r) => r[0] === selected()) || []).slice(1)]);
   const w = el.clientWidth,
     h = el.clientHeight,
-    b = h - 23;
-  if (!w) return;
-  const x = (t) => 8 + ((t - start) / (now - start)) * (w - 55),
-    y = (v) => b - ((b - 7) * v) / 100;
-  let g = "";
-  for (let v of [0, 25, 50, 75, 100]) {
-    g += `<path d="M8 ${y(v)} H${w - 46}" stroke="var(--line)" stroke-dasharray="${v === 0 ? "0" : "3 4"}"/><text x="${w - 3}" text-anchor="end" y="${y(v) + 4}">${v}%</text>`;
+    b = h - 24,
+    end = w - 43;
+  if (w < 100 || h < 55) return;
+  const x = (t) => 6 + ((t - start) / (now - start)) * (end - 6),
+    y = (v) => b - ((b - 8) * v) / 100;
+  const pts = samples(selected(), start, now);
+  let svg = "";
+  for (const v of [0, 25, 50, 75, 100])
+    svg +=
+      '<path d="M6 ' +
+      y(v) +
+      " H" +
+      end +
+      '" stroke="var(--line)" stroke-dasharray="3 4"/><text x="' +
+      (w - 1) +
+      '" text-anchor="end" y="' +
+      (y(v) + 4) +
+      '">' +
+      v +
+      "%</text>";
+  const labels = w < 420 ? 2 : 4;
+  for (let i = 0; i <= labels; i++) {
+    const t = start + ((now - start) * i) / labels;
+    const time =
+      i === labels ? "Now" : new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    svg +=
+      '<text x="' +
+      x(t) +
+      '" y="' +
+      (h - 1) +
+      '" text-anchor="' +
+      (!i ? "start" : i === labels ? "end" : "middle") +
+      '">' +
+      time +
+      "</text>";
   }
-  for (let i = 0; i <= 4; i++) {
-    const t = start + ((now - start) * i) / 4;
-    g += `<text x="${x(t)}" y="${h - 1}" text-anchor="${i === 0 ? "start" : i === 4 ? "end" : "middle"}">${i === 4 ? "Now" : new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</text>`;
-  }
-  for (let k of [2, 1]) {
+  const gap = Math.min(900000, Math.max(90000, (prefs.RefreshSeconds || 300) * 2500));
+  const times = new Set();
+  for (const k of [1, 0]) {
     let path = "",
-      prev,
-      last;
-    const color = k === 1 ? "var(--accent)" : "var(--second)";
-    for (let p of pts) {
-      if (!(p[k] >= 0)) {
+      prev = null,
+      dot = "";
+    const color = k ? "var(--second)" : "var(--series)";
+    for (const [t, v] of pts[k]) {
+      if (v === null) {
         prev = null;
         continue;
       }
-      const px = x(p[0]).toFixed(1),
-        py = y(p[k]).toFixed(1);
-      path += !prev || p[0] - prev[0] > 900000 ? "M" + px + " " + py : "H" + px + "V" + py;
-      prev = p;
-      last = p;
+      times.add(t);
+      const a = x(t).toFixed(2),
+        z = y(v).toFixed(2);
+      const split = !prev || t - prev[0] > gap;
+      path += split ? "M" + a + " " + z + "h0.1" : "H" + a + (prev[1] !== v ? "V" + z : "");
+      prev = [t, v];
+      dot =
+        '<circle cx="' +
+        a +
+        '" cy="' +
+        z +
+        '" r="3.25" fill="' +
+        color +
+        '" stroke="var(--surface)" stroke-width="1.25"/>';
     }
-    if (last)
-      g += `<path class="series" pathLength="1" d="${path}" stroke="${color}"/><circle cx="${x(last[0])}" cy="${y(last[k])}" r="3" fill="${color}"/>`;
+    if (path)
+      svg +=
+        '<path d="' +
+        path +
+        '" fill="none" stroke="' +
+        color +
+        '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ' +
+        (k ? 'stroke-dasharray="6 3"' : "") +
+        "/>" +
+        dot;
   }
-  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Remaining allowance over ${span} hours">${g}<path id="cursor" visibility="hidden" stroke="var(--muted)"/></svg><div class="tooltip" hidden></div>`;
-  el.onpointermove = el.onpointerleave = null;
-  if (!pts.some((p) => p[1] >= 0 || p[2] >= 0)) {
-    el.innerHTML = '<div class="empty">Usage history will appear after a refresh.</div>';
+  const ticks = Array.from(times).sort((a, b) => a - b);
+  el.innerHTML =
+    '<svg viewBox="0 0 ' +
+    w +
+    " " +
+    h +
+    '" aria-hidden="true">' +
+    svg +
+    '<path id="cursor" visibility="hidden" stroke="var(--mid)" stroke-dasharray="2 2"/></svg><div class="tooltip" hidden aria-live="polite"></div>';
+  el.onpointermove = el.onpointerleave = el.onkeydown = el.onblur = null;
+  if (!ticks.length) {
+    el.insertAdjacentHTML("beforeend", '<span class="noHistory">No readings in this period</span>');
     return;
   }
-  const tip = el.lastChild,
+  const tip = el.querySelector(".tooltip"),
     line = el.querySelector("#cursor");
-  el.onpointermove = (e) => {
-    const px = e.clientX - el.getBoundingClientRect().left;
-    const p = pts.reduce((a, b) => (Math.abs(x(a[0]) - px) < Math.abs(x(b[0]) - px) ? a : b));
-    tip.hidden = false;
-    tip.style.left = Math.max(0, Math.min(w - 185, x(p[0]) - 75)) + "px";
-    tip.style.top = "16px";
-    tip.innerHTML = `${date(p[0])} · ${when(p[0])}<br>5-hour ${pct(p[1] ?? -1)} · Weekly ${pct(p[2] ?? -1)}`;
-    line.setAttribute("d", `M${x(p[0])} 0V${b}`);
+  let pos = ticks.length;
+  function show(i) {
+    pos = Math.min(ticks.length - 1, Math.max(0, i));
+    const t = ticks[pos],
+      px = x(t);
+    const value = (k) => {
+      const sample = pts[k].findLast((p) => p[0] <= t);
+      return !sample || sample[1] === null || t - sample[0] > gap
+        ? "—"
+        : pct(sample[1]) + (t !== sample[0] ? " at " + when(sample[0]) : "");
+    };
+    line.setAttribute("d", "M" + px + " 5V" + b);
     line.setAttribute("visibility", "visible");
-  };
-  el.onpointerleave = () => {
+    tip.innerHTML =
+      "<b>" +
+      date(t) +
+      " · " +
+      new Date(t).toLocaleTimeString() +
+      "</b><div>5-hour <strong>" +
+      value(0) +
+      "</strong></div><div>Weekly <strong>" +
+      value(1) +
+      "</strong></div>";
+    tip.hidden = false;
+    tip.style.left =
+      Math.max(
+        0,
+        Math.min(w - tip.offsetWidth, px + tip.offsetWidth + 12 > w ? px - tip.offsetWidth - 12 : px + 12),
+      ) + "px";
+  }
+  const hide = () => {
     tip.hidden = true;
     line.setAttribute("visibility", "hidden");
+  };
+  el.onpointermove = (e) => {
+    const px = e.clientX - el.getBoundingClientRect().left;
+    let l = 0,
+      r = ticks.length - 1;
+    while (l < r) {
+      const m = (l + r) >> 1;
+      if (x(ticks[m]) < px) l = m + 1;
+      else r = m;
+    }
+    if (l > 0 && Math.abs(x(ticks[l - 1]) - px) < Math.abs(x(ticks[l]) - px)) l--;
+    if (Math.abs(x(ticks[l]) - px) > Math.max(8, ((end - 6) * gap) / (now - start))) return hide();
+    show(l);
+  };
+  el.onpointerleave = el.onblur = hide;
+  el.onkeydown = (e) => {
+    if (e.key === "Escape") return hide();
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+      e.preventDefault();
+      show(
+        e.key === "End" ? ticks.length - 1 : e.key === "Home" ? 0 : pos + (e.key === "ArrowLeft" ? -1 : 1),
+      );
+    }
   };
 }
 function resetOrder() {
@@ -415,7 +687,7 @@ function nightPage() {
         setting(
           "Router recovery",
           meta.watch
-            ? "The classic manager owns the router. Relay only monitors this connection."
+            ? "The classic manager owns the router. Codex Multi only monitors this connection."
             : "After two offline checks, restart a verified stopped router on its original port. Never interrupt a running router.",
           chip(
             meta.watch ? "Monitoring" : night && prefs.RefreshSeconds ? "Armed" : "Standby",
@@ -447,7 +719,7 @@ function nightPage() {
         ),
       ),
     ) +
-    "<p>Keep Codex running for local scheduled tasks. Review interrupted work before restarting it. Relay does not replay tasks.</p>"
+    "<p>Keep Codex running for local scheduled tasks. Review interrupted work before restarting it. Codex Multi does not replay tasks.</p>"
   );
 }
 function connection() {
@@ -456,8 +728,8 @@ function connection() {
       "Workspace source",
       panel(
         setting(
-          meta.shared ? "Classic manager" : "Relay profiles",
-          meta.shared ? esc(prefs.Manager) : "Separate storage in the Data folder beside Relay.",
+          meta.shared ? "Classic manager" : "Codex Multi profiles",
+          meta.shared ? esc(prefs.Manager) : "Separate storage in the Data folder beside Codex Multi.",
           meta.shared
             ? btn("detach", "Disconnect folder", "", "outline")
             : btn("link", "Open folder", "folder-open", "outline"),
@@ -469,7 +741,7 @@ function connection() {
                   ? "Exit the classic manager from its tray menu before taking control."
                   : meta.watch
                     ? "Shared routing is read-only. Taking control enables account changes."
-                    : "Relay can now change the shared router and its workspace policies.",
+                    : "Codex Multi can now change the shared router and its workspace policies.",
                 btn(
                   meta.watch ? "control" : "observe",
                   meta.watch ? "Take control" : "Use live view",
@@ -522,13 +794,16 @@ function settings() {
     block(
       "Usage and alerts",
       panel(
-        setting(
-          "Refresh interval",
-          meta.watch
-            ? "How often Relay reads the latest classic snapshot."
-            : "How often to check saved workspaces.",
-          `<select id="interval" aria-label="Refresh interval">${[15, 30, 60, 120, 300, 600, 0].map((n) => `<option value="${n}" ${n === prefs.RefreshSeconds ? "selected" : ""}>${!n ? "Manual only" : n < 60 ? n + " seconds" : n === 60 ? "1 minute" : n / 60 + " minutes"}</option>`).join("")}</select>`,
-        ) +
+        (meta.watch
+          ? ""
+          : pref("Live", "Live updates", "Show local router and usage changes between full checks.")) +
+          setting(
+            "Full refresh interval",
+            meta.watch
+              ? "How often Codex Multi reads the latest classic snapshot."
+              : "Check all saved workspaces for updated limits and resets.",
+            `<select id="interval" aria-label="Refresh interval">${[15, 30, 60, 120, 300, 600, 0].map((n) => `<option value="${n}" ${n === prefs.RefreshSeconds ? "selected" : ""}>${!n ? "Manual checks" : n < 60 ? n + " seconds" : n === 60 ? "1 minute" : n / 60 + " minutes"}</option>`).join("")}</select>`,
+          ) +
           pref("Alerts", "Desktop notifications", "Alert at 10% remaining or if the router goes offline.") +
           setting(
             "Discord notifications",
@@ -545,12 +820,12 @@ function settings() {
         pref(
           "Background",
           "Keep running when closed",
-          "Right-click the tray icon and choose Exit Relay to quit.",
+          "Right-click the tray icon and choose Exit Codex Multi to quit.",
         ) +
           pref("Tray", "Minimize to the system tray") +
           setting(
             "Launch at sign-in",
-            "Starts Relay under your Windows account.",
+            "Starts Codex Multi under your Windows account.",
             toggle("startup", "Launch at sign-in", meta.login),
           ) +
           pref("StartMinimized", "Start minimized at sign-in"),
@@ -564,7 +839,7 @@ function updates() {
       "App updates",
       panel(
         setting(
-          "Relay " + esc(meta.version),
+          "Codex Multi " + esc(meta.version),
           "Windows · x64",
           btn("updates", checking ? "Checking…" : "Check for updates", "refresh-cw", "outline", "", checking),
         ) +
@@ -589,6 +864,43 @@ function updates() {
     (update?.notes ? block("Release notes", panel(lines(update.notes))) : "") +
     "<p>Checks use the public GitHub Releases API. No workspace data is sent. Downloads open in your browser. Keep your Data folder when upgrading.</p>"
   );
+}
+// Keep button nodes, focus and pointer capture while readings update.
+function reconcile(old, fresh) {
+  if (old.isEqualNode(fresh)) return;
+  if (
+    old.nodeType !== fresh.nodeType ||
+    old.nodeName !== fresh.nodeName ||
+    (old.nodeType === 1 && old.dataset.op !== fresh.dataset.op)
+  ) {
+    old.replaceWith(fresh.cloneNode(true));
+    return;
+  }
+  if (old.nodeType !== 1) {
+    old.nodeValue = fresh.nodeValue;
+    return;
+  }
+  if (old.id === "graph") return;
+  for (const a of [...old.attributes]) if (!fresh.hasAttribute(a.name)) old.removeAttribute(a.name);
+  for (const a of fresh.attributes)
+    if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+  while (old.childNodes.length > fresh.childNodes.length) old.lastChild.remove();
+  for (const [i, n] of fresh.childNodes.entries()) {
+    if (!old.childNodes[i]) old.append(n.cloneNode(true));
+    else reconcile(old.childNodes[i], n);
+  }
+}
+function refreshView(first = false) {
+  const focus = document.activeElement?.dataset?.op;
+  if (!first && page === "home" && $("#graph") && d.rows.length) {
+    const temp = $("#page").cloneNode(false);
+    temp.innerHTML = home();
+    reconcile($("#page"), temp);
+    header();
+    graph();
+  } else draw(first);
+  if (focus && !dialog.open && document.activeElement === document.body)
+    document.querySelector('[data-op="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true });
 }
 function draw(animate = false) {
   const main = $("#page");
@@ -637,7 +949,7 @@ function detail(id) {
           )
           .join(""),
       ) +
-      setting("Display name", "Only saved in Relay.", btn("rename:" + id, "Rename", "", "outline")) +
+      setting("Display name", "Only saved in Codex Multi.", btn("rename:" + id, "Rename", "", "outline")) +
       `<div class="actionRow">${d.pin === id ? btn("automatic", "Use automatic", "shuffle", "primary") : btn("pin:" + id, "Pin workspace", "pin", "primary", "", !can)}</div>`,
   );
 }
@@ -654,8 +966,30 @@ function change(op, v) {
     return;
   }
   if (busy) {
+    if (
+      (busy === "refresh" || busy === "status") &&
+      !pendingRoute &&
+      (op === "switch" || op === "automatic")
+    ) {
+      pendingRoute = {
+        op,
+        v,
+        pin: d.pin,
+        ref: d.rows.find((r) => r.id === v)?.ref,
+        manager: prefs.Manager,
+        name: op === "switch" ? label(v) : "",
+      };
+      tick();
+      return;
+    }
+    if (pendingRoute || ["switch", "automatic"].includes(busy))
+      return toast("A workspace change is already in progress.");
     toast("A refresh is running. Try again in a moment.");
     return;
+  }
+  if (op === "switch") {
+    const ref = d.rows.find((r) => r.id === v)?.ref;
+    if (ref) v = String(v) + ":" + ref;
   }
   post(op, v);
 }
@@ -706,6 +1040,13 @@ function invoke(s) {
       draw();
       return;
     case "toggle":
+      if (v === "automatic") {
+        if (!auto()) return change("automatic");
+        const current = d.rows.find((x) => x.id === selected());
+        if (current && ready(current)) return change("switch", current.id);
+        toast("Pin an available workspace to switch to manual routing.");
+        return;
+      }
       if (v.startsWith("include")) {
         const r = order[+v.slice(7)],
           a = d.rows.find((x) => x.id === r.id);
@@ -800,6 +1141,7 @@ function invoke(s) {
           footer("confirmPin:" + id, "Pin workspace"),
       );
       return;
+    case "quick":
     case "confirmPin":
       change("switch", id);
       return;
@@ -811,7 +1153,7 @@ function invoke(s) {
       if (meta.classic) return handoff();
       modal(
         "Take control of shared profiles?",
-        "<p>Relay will use the same profile store and router. Switching, thresholds and priority changes will apply across projects. Keep the classic app closed.</p>" +
+        "<p>Codex Multi will use the same profile store and router. Switching, thresholds and priority changes will apply across projects. Keep the classic app closed.</p>" +
           footer("take", "Take control"),
       );
       return;
@@ -824,7 +1166,7 @@ function invoke(s) {
     case "detach":
       modal(
         "Disconnect this folder?",
-        "<p>Relay will return to its own profile store. Your original files and router will remain in place.</p>" +
+        "<p>Codex Multi will return to its own profile store. Your original files and router will remain in place.</p>" +
           footer("detachNow", "Disconnect"),
       );
       return;
@@ -836,7 +1178,7 @@ function invoke(s) {
     case "direct":
       if (meta.watch) return handoff();
       modal(
-        { repair: "Repair connection?", reconnect: "Reconnect Relay?", direct: "Use direct mode?" }[op],
+        { repair: "Repair connection?", reconnect: "Reconnect Codex Multi?", direct: "Use direct mode?" }[op],
         "<p>Finish active work first. This changes desktop routing and may interrupt requests. Quit and reopen Codex after the change.</p>" +
           footer("confirm:" + op, "Continue"),
       );
@@ -852,7 +1194,7 @@ function invoke(s) {
     case "discord":
       modal(
         "Discord notifications",
-        '<p>Use a webhook from a private Discord channel. Relay encrypts it for this Windows user. Notifications include workspace numbers and events.</p><input type="password" class="wide" id="field" autocomplete="off" placeholder="Private webhook URL" aria-label="Webhook URL">' +
+        '<p>Use a webhook from a private Discord channel. Codex Multi encrypts it for this Windows user. Notifications include workspace numbers and events.</p><input type="password" class="wide" id="field" autocomplete="off" placeholder="Private webhook URL" aria-label="Webhook URL">' +
           (meta.discord ? btn("forget", "Remove webhook", "", "danger") : "") +
           footer("hook", "Enable alerts"),
       );
@@ -922,6 +1264,7 @@ document.addEventListener("dragend", () => {
 function receive(m) {
   switch (m.type) {
     case "tick":
+      if (page === "home" && d && Math.floor(Date.now() / 60000) !== graphMinute) graph();
       timeLeft = m.left;
       night = m.night;
       tick();
@@ -936,17 +1279,28 @@ function receive(m) {
       break;
     }
     case "busy":
-      busy = true;
+      busy = m.action || true;
       header();
       break;
     case "done":
       busy = false;
       header();
+      if (pendingRoute) {
+        const { op, v, pin, manager, name, ref } = pendingRoute;
+        pendingRoute = null;
+        const validTarget =
+          op === "automatic" ||
+          (label(v) === name && d.rows.some((r) => r.id === v && r.ref === ref && ready(r)));
+        if (manager === prefs.Manager && pin === d.pin && d.route === "Connected" && validTarget)
+          change(op, v);
+        else toast("Routing or availability changed. Check the workspace list and try again.");
+      }
       break;
     case "toast":
       toast(m.text);
       break;
     case "failure":
+      pendingRoute = null;
       alertMsg = m.text;
       noNode = m.node;
       header();
@@ -957,8 +1311,45 @@ function receive(m) {
       checking = false;
       if (page === "updates") draw();
       break;
+    case "live": {
+      if (!d || busy || meta.watch || prefs.Live === false || d.failed) break;
+      const next = m.data;
+      if (!next?.live) break;
+      if (d.rows.length !== next.rows.length || d.rows.some((r, i) => r.ref !== next.rows[i]?.ref)) {
+        if (dialog.open) dialog.close();
+        recent.length = 0;
+        dirty = false;
+        post("status");
+        break;
+      }
+      const changed =
+        JSON.stringify(d.rows) !== JSON.stringify(next.rows) ||
+        d.pin !== next.pin ||
+        d.routed !== next.routed ||
+        d.route !== next.route ||
+        d.threshold !== next.threshold;
+      if (!changed) break;
+      const t = Date.now();
+      for (const r of next.rows)
+        if (r.updated !== d.rows.find((x) => x.id === r.id)?.updated)
+          recent.push({ id: r.id, ref: r.ref, t, values: reading(r) });
+      if (recent.length > 12000) recent.splice(0, recent.length - 12000);
+      d = { ...d, ...next };
+      if (page === "home" || (page === "routing" && !dirty && !dragId) || page === "connection")
+        refreshView();
+      else header();
+      break;
+    }
     case "data": {
       const first = !d;
+      if (
+        d &&
+        (d.rows.length !== m.data.rows.length || d.rows.some((r, i) => r.ref !== m.data.rows[i]?.ref))
+      ) {
+        if (dialog.open) dialog.close();
+        dirty = false;
+        recent.length = 0;
+      }
       d = m.data;
       noNode = false;
       if (d.message === "Workspace order saved.") dirty = false;
@@ -972,10 +1363,7 @@ function receive(m) {
       if (!d.failed && d.message && d.message !== lastMessage) toast(d.message);
       lastMessage = d.message;
       if (first || (!["settings", "updates"].includes(page) && dragId == null)) {
-        const focus = document.activeElement?.dataset?.op;
-        draw(first);
-        if (focus && !dialog.open)
-          document.querySelector('[data-op="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true });
+        refreshView(first);
       } else header();
       break;
     }

@@ -22,6 +22,8 @@ async function describe(rows, data) {
       r.short >= 0 &&
       (!q.secondary || r.week >= 0);
     r.excluded = !!pol?.tags.includes(exclude);
+    r.floor5 = pol?.minRemainingPercent5h ?? 0;
+    r.floor7 = pol?.minRemainingPercent7d ?? 0;
     r.rank = Number(pol?.tags.find((t) => t.startsWith(tag))?.slice(tag.length) ?? 1);
   }
 }

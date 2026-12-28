@@ -38,28 +38,12 @@ function run(...args) {
   if (r.status !== 0) throw Error("Manager command failed. Check your connection and refresh.");
   return r.stdout;
 }
-function limits() {
-  return JSON.parse(run("limits", "--json"));
-}
+const { limits, row, fresh, canPin, series: makeSeries } = require("./Snapshot.cjs");
 async function route() {
   const f = path.join(desktop, "config.toml");
   if (!fs.existsSync(f) || !fs.readFileSync(f, "utf8").includes("# codex-multi-auth native provider begin"))
     return "Direct";
   return (await conn.connected()) ? "Connected" : "Offline";
-}
-function row(a) {
-  const q = a.quota || {},
-    pct = (w) => (Number.isFinite(w?.usedPercent) ? Math.max(0, Math.min(100, 100 - w.usedPercent)) : -1);
-  return {
-    id: a.index,
-    plan: q.planType === "team" ? "Business" : q.planType === "plus" ? "Plus" : q.planType || "Unknown",
-    short: pct(q.primary),
-    week: pct(q.secondary),
-    shortReset: q.primary?.resetAtMs || 0,
-    weekReset: q.secondary?.resetAtMs || 0,
-    updated: q.updatedAt || 0,
-    ready: !!a.enabled && q.status === 200 && pct(q.primary) > 0 && (!q.secondary || pct(q.secondary) > 0),
-  };
 }
 async function main() {
   const [op, num] = process.argv.slice(2);
@@ -68,13 +52,16 @@ async function main() {
     night = require("./Night.cjs");
   if (observer) return monitor(op);
   if (op === "dashboard") return night.dashboard();
-  if (!fs.existsSync(path.join(profiles, "openai-codex-accounts.json")) && ["status", "refresh"].includes(op))
+  if (
+    !fs.existsSync(path.join(profiles, "openai-codex-accounts.json")) &&
+    ["status", "refresh", "live"].includes(op)
+  )
     return { route: await route(), threshold: 5, pin: -1, routed: -1, rows: [] };
   if (op === "added") {
     await threshold.seed();
     run("check", "accounts");
   } else if (op === "order") {
-    await order.configure(num, limits());
+    await order.configure(num, await limits());
     message = "Workspace order saved.";
   } else if (op === "refresh") {
     try {
@@ -87,30 +74,31 @@ async function main() {
     message = "Switching threshold saved for both usage windows.";
   } else if (op === "automatic") {
     if ((await route()) !== "Connected") throw Error("Reconnect before enabling automatic switching.");
-    if (!limits().accounts.some((a) => a.enabled)) throw Error("No enabled workspaces available.");
+    if (!(await limits()).accounts.some((a) => a.enabled)) throw Error("No enabled workspaces available.");
     if ((await threshold.read()) === 0) await threshold.set(5);
     run("unpin");
   } else if (op === "switch") {
-    if (!/^\d+$/.test(num) || (await route()) !== "Connected") throw Error("Reconnect before switching.");
-    run("check", "accounts");
-    const info = limits(),
-      all = info.accounts.map(row);
-    await order.describe(all, info);
-    const target = all.find((x) => x.id === Number(num));
-    if (
-      !target?.valid ||
-      !target?.ready ||
-      target.excluded ||
-      target.disabled ||
-      Date.now() - target.updated > 180000 ||
-      (await route()) !== "Connected"
-    )
-      throw Error("No fresh allowance available. Selection unchanged.");
-    const floor = await threshold.read();
-    if (floor > 0 && (target.short <= floor || (target.week >= 0 && target.week <= floor)))
-      throw Error("Workspace has reached the switching threshold.");
+    const [index, reference] = String(num).split(":");
+    if (!/^\d+$/.test(index) || (await route()) !== "Connected") throw Error("Reconnect before switching.");
+    const targetAt = async () => {
+      const info = await limits(),
+        a = info.accounts[Number(index)];
+      if (!a || (a.ref && a.ref !== reference) || (reference && reference !== a.ref))
+        throw Error("Workspace changed. Refresh before switching.");
+      const target = row(a);
+      await order.describe([target], info);
+      return target;
+    };
+    let target = await targetAt();
+    if (!fresh(target) || !target.valid) {
+      run("check", "accounts");
+      target = await targetAt();
+    }
+    if (!canPin(target) || (await route()) !== "Connected")
+      throw Error("No fresh allowance above the threshold. Selection unchanged.");
     run("switch", String(target.id + 1));
-    if (limits().selection.pinnedIndex !== target.id)
+    const verified = await limits();
+    if (verified.selection.pinnedIndex !== target.id || verified.accounts[target.id]?.ref !== target.ref)
       throw Error("Selection could not be verified. Refresh to check.");
     message = "Workspace selected for new Codex requests.";
   } else if (op === "direct") {
@@ -119,7 +107,7 @@ async function main() {
     if ((await route()) !== "Direct") throw Error("Could not verify Direct mode.");
     message = "Direct mode restored. Quit and reopen ChatGPT.";
   } else if (op === "repair" || op === "reconnect") {
-    const info = limits();
+    const info = await limits();
     if (
       !info.accounts.some(
         (a) => a.enabled && (info.selection.pinnedIndex === null || a.index === info.selection.pinnedIndex),
@@ -127,8 +115,8 @@ async function main() {
     )
       throw Error("No enabled workspace selected.");
     message = await conn.connect(op === "repair");
-  } else if (op !== "status" && op !== "sync") throw Error("Unknown action.");
-  const data = limits();
+  } else if (op !== "status" && op !== "sync" && op !== "live") throw Error("Unknown action.");
+  const data = await limits();
   if (op === "automatic" && data.selection.pinnedIndex !== null)
     throw Error("Automatic switching could not be verified.");
   const link = await route(),
@@ -141,7 +129,7 @@ async function main() {
       r.valid = false;
       r.ready = false;
     }
-  if (op !== "status" && !failed) {
+  if (op !== "status" && op !== "live" && !failed) {
     const watch = await require("./ResetWatch.cjs").apply(data, rows, floor, link, op === "refresh");
     if (!message && watch.waiting)
       message =
@@ -213,13 +201,13 @@ async function monitor(op) {
   };
 }
 function enrich(result) {
-  const history = json(path.join(reports, "observations.json"), {});
-  const dash = require("./Night.cjs").dashboard();
+  if (process.argv[2] === "live" && !observer)
+    return { ...result, live: true, names: shared ? json(path.join(shared, "Names.json"), []) : [] };
+  const history = json(path.join(reports, "observations.json"), {samples:[],events:[]});
+  const dash = require("./Night.cjs").dashboard(history);
   const names = shared ? json(path.join(shared, "Names.json"), []) : [];
   const events = (history.events || []).slice(-300).map(({ t, kind, msg }) => ({ t, kind, msg }));
-  const series = (history.samples || [])
-    .slice(-4500)
-    .map((s) => [s.t, s.routed, s.rows.map((r) => [r.id, r.valid ? r.short : -1, r.valid ? r.week : -1])]);
+  const series = makeSeries(history.samples || [], result.rows || []);
   return {
     ...result,
     observer,

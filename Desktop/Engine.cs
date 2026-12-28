@@ -25,7 +25,7 @@ partial class Relay
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/w-rakeeb/Workspace-Switcher/releases/latest");
-                request.Headers.UserAgent.ParseAdd("Relay-Workspace-Switcher/" + VersionName);
+                request.Headers.UserAgent.ParseAdd("Codex-Multi/" + VersionName);
                 using var response = await client.SendAsync(request);
                 response.EnsureSuccessStatusCode();
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
@@ -37,7 +37,7 @@ partial class Relay
                 // Some networks share GitHub's anonymous API allowance. Ask the same
                 // repository for its public release redirect without following it.
                 using var request = new HttpRequestMessage(HttpMethod.Head, Repo + "/releases/latest");
-                request.Headers.UserAgent.ParseAdd("Relay-Workspace-Switcher/" + VersionName);
+                request.Headers.UserAgent.ParseAdd("Codex-Multi/" + VersionName);
                 using var response = await client.SendAsync(request);
                 var destination = response.Headers.Location?.AbsoluteUri;
                 const string prefix = Repo + "/releases/tag/v";
@@ -67,7 +67,7 @@ partial class Relay
         {
             var url = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Hook), null, DataProtectionScope.CurrentUser));
             if (!Valid(url)) return;
-            var msg = JsonSerializer.Serialize(new { content = "Relay\n" + string.Join("\n", events.Take(10)), allowed_mentions = new { parse = Array.Empty<string>() } });
+            var msg = JsonSerializer.Serialize(new { content = "Codex Multi\n" + string.Join("\n", events.Take(10)), allowed_mentions = new { parse = Array.Empty<string>() } });
             using var body = new StringContent(msg, Encoding.UTF8, "application/json");
             using var response = await client.PostAsync(url, body); response.EnsureSuccessStatusCode();
         }
@@ -91,6 +91,7 @@ partial class Relay
     async Task Run(string action, string value = "")
     {
         if (!ready || busy) return;
+        revision++;
         busy = true; blocked = action != "status" && action != "refresh";
         var observer = Watching;
         if (action == "refresh" || due == long.MaxValue) due = Environment.TickCount64 + prefs.RefreshSeconds * 1000L;
@@ -117,14 +118,15 @@ partial class Relay
             var route = data["route"]!.GetValue<string>();
             var pin = data["pin"]!.GetValue<int>();
             var index = pin >= 0 ? pin : data["routed"]!.GetValue<int>();
-            tray.Text = "Relay · " + route + (pin >= 0 ? " · Manual" : " · Automatic");
-            if (prefs.Alerts && lastRoute == "Connected" && route == "Offline") tray.ShowBalloonTip(5000, "Relay", "The local router is offline.", F.ToolTipIcon.Warning);
+            tray.Text =  "Codex Multi · " + route + (pin >= 0 ? " · Manual" : " · Automatic");
+            if (prefs.Alerts && lastRoute == "Connected" && route == "Offline") tray.ShowBalloonTip(5000, "Codex Multi", "The local router is offline.", F.ToolTipIcon.Warning);
             lastRoute = route;
             var row = data["rows"]!.AsArray().FirstOrDefault(r => r?["id"]?.GetValue<int>() == index);
             bool low = row != null && new[] { "short", "week" }.Any(x => row[x]?.GetValue<double>() is >= 0 and <= 10);
             if (low && index != warned && prefs.Alerts && route == "Connected" && action == "refresh") tray.ShowBalloonTip(4500, "Low allowance", "Workspace #" + (index + 1) + " has 10% or less remaining.", F.ToolTipIcon.Warning);
             warned = low ? index : -1;
             if (data["events"] is JsonArray a && a.Count > 0 && File.Exists(Hook)) _ = Notify(a.Select(x => x!.GetValue<string>()).ToArray());
+            haveSnapshot = true;
             OptionsChanged(); Post(new { type = "data", data });
         }
         catch { Post(new { type = "failure", text = "Could not read workspace data. Verify the selected folder, Node.js and the engine files." }); }

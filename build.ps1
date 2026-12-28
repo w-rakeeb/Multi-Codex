@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $cache = Join-Path $PSScriptRoot 'build'
 $stage = Join-Path $cache ('publish-' + [guid]::NewGuid().ToString('N'))
-$dest = Join-Path $stage 'Relay'
+$dest = Join-Path $stage 'Codex Multi'
 New-Item -ItemType Directory -Path "$dest\Runtime","$dest\Notices" -Force | Out-Null
 $env:NUGET_PACKAGES = Join-Path $cache 'nuget'
 $env:npm_config_cache = Join-Path $cache 'npm'
@@ -37,7 +37,7 @@ foreach ($package in 'microsoft.web.webview2','microsoft.netcore.app.runtime.win
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination "$dest\Notices\$package-$($_.Name)" }
 }
 $version = ([xml](Get-Content Desktop/Relay.csproj -Raw)).Project.PropertyGroup.Version
-$zip = Join-Path $cache "Relay-$version-win-x64.zip"
-tar.exe -a -cf $zip -C $stage Relay
+$zip = Join-Path $cache "Codex-Multi-$version-win-x64.zip"
+tar.exe -a -cf $zip -C $stage "Codex Multi"
 if ($LASTEXITCODE) { throw 'Packaging failed.' }
 Get-FileHash $zip

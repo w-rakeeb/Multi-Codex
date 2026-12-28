@@ -156,3 +156,95 @@ test("overnight cooldown, report and live view isolation", async () => {
     assert(command(cmd, config).error);
   assert.deepEqual(copy(), prev);
 });
+
+test("cached pin checks cover stale data, reset boundaries and seat-specific thresholds", () => {
+  const { row, fresh, canPin } = require("../App/Snapshot.cjs");
+  const window = { usedPercent: 44, resetAtMs: now + 5000 };
+  const base = {
+    index: 0,
+    enabled: true,
+    quota: { status: 200, updatedAt: now, primary: window, secondary: window },
+  };
+  const r = { ...row(base), valid: true, disabled: false, excluded: false, floor5: 5, floor7: 12 };
+  assert.equal(canPin(r, now), true);
+  for (const patch of [
+    { short: 5 },
+    { week: 12 },
+    { ready: false },
+    { valid: false },
+    { disabled: true },
+    { excluded: true },
+    { shortReset: now },
+    { weekReset: now - 1 },
+    { shortAt: now - 121000 },
+    { weekAt: now + 30000 },
+  ]) {
+    assert.equal(canPin({ ...r, ...patch }, now), false);
+  }
+  assert.equal(fresh({ ...r, weekAt: now - 31000 }, now), false);
+  assert.equal(row({ ...base, quota: { ...base.quota, ordinaryUsageAllowed: false } }).ready, false);
+  const one = row({ ...base, quota: { ...base.quota, secondary: null } });
+  assert.equal(one.week, -1);
+  assert(fresh(one, now));
+});
+test("live snapshots are read-only and separate logins with a shared organization", async () => {
+  const { quotaWorkspaceKey } =
+    await import("../App/node_modules/codex-multi-auth/dist/lib/quota-readiness.js");
+  const users = ["first", "second"].map((recordId) => ({
+    recordId,
+    enabled: true,
+    accountId: "shared-org",
+    email: "example@example.com",
+  }));
+  const byWorkspace = Object.fromEntries(
+    users.map((a, i) => [
+      quotaWorkspaceKey(a, "shared-org"),
+      {
+        updatedAt: now,
+        status: 200,
+        model: "test",
+        primary: { usedPercent: 20 + i * 60, windowMinutes: 300, resetAtMs: now + 3600000 },
+        secondary: { usedPercent: 5, windowMinutes: 10080, resetAtMs: now + 86400000 },
+      },
+    ]),
+  );
+  const store = { version: 3, accounts: users, pinnedAccountIndex: 1 };
+  write("Profiles/openai-codex-accounts.json", store);
+  write("Profiles/quota-cache.json", { version: 1, byAccountId: {}, byWorkspace, byEmail: {} });
+  const before = fs.readFileSync(path.join(profiles, "openai-codex-accounts.json"), "utf8");
+  const d = command("live");
+  assert.equal(d.live, true);
+  assert.equal(d.pin, 1);
+  assert.deepEqual(
+    d.rows.map((r) => r.short),
+    [80, 20],
+  );
+  assert.notEqual(d.rows[0].ref, d.rows[1].ref);
+  assert(!JSON.stringify(d).includes("example@example.com"));
+  assert(!d.series && !d.history);
+  assert.equal(fs.readFileSync(path.join(profiles, "openai-codex-accounts.json"), "utf8"), before);
+});
+test("chart covers a full day at 15-second refresh, hides gaps and old occupants", () => {
+  const { series } = require("../App/Snapshot.cjs");
+  const r = {
+    id: 1,
+    ref: "active",
+    valid: true,
+    short: 0,
+    week: 73,
+    shortAt: now - 2000,
+    weekAt: now - 3000,
+  };
+  const values = Array.from({ length: 5762 }, (_, i) => ({
+    t: now - (5761 - i) * 15000,
+    routed: 1,
+    rows: [r],
+  }));
+  values.at(-3).rows = [{ ...r, ref: "different" }];
+  values.at(-2).failed = true;
+  const result = series(values, [r], now);
+  assert.equal(result.length, 5761);
+  assert.deepEqual(result.at(-1)[2][0], [1, 0, 73, now - 2000, now - 3000]);
+  assert.equal(result.at(-2)[2][0][1], -1);
+  assert.equal(result.at(-3)[2][0][2], -1);
+});

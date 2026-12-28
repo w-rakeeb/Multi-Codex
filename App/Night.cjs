@@ -148,10 +148,10 @@ function summary(samples, events, start, end) {
     if (prev.empty) empty += dt;
     for (const r of a[i].rows) {
       const old = prev.rows.find((x) => x.id === r.id);
-      if (!old?.valid || !r.valid) continue;
+      if (!old?.valid || !r.valid || (old.ref && r.ref && old.ref !== r.ref)) continue;
       const v = (totals[r.id] ??= [0, 0]);
       v[0] += Math.max(0, old.short - r.short);
-      if (r.week >= 0) v[1] += Math.max(0, old.week - r.week);
+      if (old.week >= 0 && r.week >= 0) v[1] += Math.max(0, old.week - r.week);
     }
   }
   const minutes = (t) => Math.round(t / 60000);
@@ -276,8 +276,8 @@ async function observe(snapshot, prefs, restart, now = Date.now()) {
   save(file, JSON.stringify(state));
   return out;
 }
-function dashboard() {
-  const state = read(file, { samples: [], events: [] }),
+function dashboard(history) {
+  const state = history ?? read(file, { samples: [], events: [] }),
     now = Date.now(),
     s = state.samples;
   return {
