@@ -20,6 +20,16 @@ const usage = require("./Usage.cjs");
 const { next } = require("./Select.cjs");
 const { validBinding } = require("./Binding.cjs");
 
+// Full histories include base64 image data. Retain one copy in memory for
+// explicit pre-execution retries only. Do not spill private input to disk.
+const MiB = 1024 * 1024;
+const maxBody = 512 * MiB;
+const maxBuffered = 768 * MiB;
+const localMessages = {
+  413: "This request exceeds Multi Codex’s 512 MiB limit, including chat history. Try fewer images or a fresh chat.",
+  429: "No eligible workspace. Check usage in Multi Codex.",
+  503: "Multi Codex is busy. Wait for other uploads to finish and try again.",
+};
 function fail(res, status) {
   if (res.headersSent || res.destroyed) return res.destroy();
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -27,10 +37,7 @@ function fail(res, status) {
     JSON.stringify({
       error: {
         type: status === 429 ? "rate_limit_error" : "request_error",
-        message:
-          status === 429
-            ? "No eligible workspace. Check usage in Multi Codex."
-            : "Multi Codex could not serve this request.",
+        message: localMessages[status] || "Multi Codex could not serve this request.",
       },
     }),
   );
@@ -38,11 +45,20 @@ function fail(res, status) {
 function proof(secret, nonce) {
   return createHmac("sha256", secret).update(nonce).digest("hex");
 }
-function forward(url, headers, method, body, client) {
+function forward(url, headers, method, { parts, size }, client) {
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? https : http;
-    const request = transport.request(url, { method, headers, timeout: 180000 }, resolve);
-    const abort = () => request.destroy();
+    if (size) headers["content-length"] = size;
+    const request = transport.request(url, { method, headers, timeout: 180000 }, (response) => {
+      // A service may reject the headers before reading a large body.
+      request.off("drain", pump);
+      if (!request.writableEnded) {
+        request.shouldKeepAlive = false;
+        request.end();
+      }
+      resolve(response);
+    });
+    const abort = () => request.destroy(Error("Cancelled"));
     client.once("close", abort);
     request.on("timeout", abort);
     request.on("error", reject);
@@ -51,7 +67,17 @@ function forward(url, headers, method, body, client) {
       request.destroy();
       return reject(Error("Cancelled"));
     }
-    request.end(body);
+    let index = 0;
+    function pump() {
+      while (index < parts.length) {
+        if (!request.write(parts[index++])) {
+          request.once("drain", pump);
+          return;
+        }
+      }
+      request.end();
+    }
+    pump();
   });
 }
 async function startRouter({
@@ -67,6 +93,7 @@ async function startRouter({
 }) {
   if (!secret || (upstream && !/^http:\/\/127\.0\.0\.1:\d+$/.test(upstream)))
     throw Error("Invalid router target.");
+  let buffered = 0;
   let stopping = false,
     busy = 0,
     socketCount = 0;
@@ -82,6 +109,7 @@ async function startRouter({
     sockets: 0,
     active: 0,
     activeRefs: [],
+    maxRequestBytes: maxBody,
   };
   function report() {
     status.active = busy;
@@ -149,15 +177,30 @@ async function startRouter({
     proxy(req, res, url).catch((err) => fail(res, err.status === 429 ? 429 : 502));
   });
   async function proxy(req, res, url) {
-    const parts = [];
-    let size = 0;
-    for await (const data of req) {
-      size += data.length;
-      if (size > 96 * 1024 * 1024) return fail(res, 413);
-      parts.push(data);
+    const body = { parts: [], size: 0 };
+    function refuse(code) {
+      res.setHeader("connection", "close");
+      req.resume();
+      fail(res, code);
     }
-    if (size && req.method === "GET") return fail(res, 400);
-    const body = parts.length ? Buffer.concat(parts) : undefined;
+    if (Number(req.headers["content-length"]) > maxBody) return refuse(413);
+    try {
+      for await (const data of req.iterator({ destroyOnReturn: false })) {
+        if (req.method === "GET") return refuse(400);
+        if (body.size + data.length > maxBody) return refuse(413);
+        if (buffered + data.length > maxBuffered) return refuse(503);
+        buffered += data.length;
+        body.size += data.length;
+        body.parts.push(data);
+      }
+      await dispatch(req, res, url, body);
+    } finally {
+      // Once a response starts, even a long SSE stream needs no replay buffer.
+      buffered -= body.size;
+      body.parts.length = 0;
+    }
+  }
+  async function dispatch(req, res, url, body) {
     const skip = new Set();
     for (;;) {
       if (res.destroyed) return;
@@ -260,4 +303,4 @@ if (require.main === module)
   run().catch(() => {
     process.exitCode = 1;
   });
-module.exports = { startRouter, proof };
+module.exports = { startRouter, proof, maxBody };

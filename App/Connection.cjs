@@ -10,7 +10,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { root } = require("./Paths.cjs");
 const { read, write, locked, bindingFile, statusFile, roster } = require("./Storage.cjs");
 const b = require("./Binding.cjs");
-const { proof } = require("./Router.cjs");
+const { proof, maxBody } = require("./Router.cjs");
 const { desktopBearer, matches } = require("./Transport.cjs");
 
 async function health(state, stop = false) {
@@ -169,17 +169,15 @@ async function direct(hooks = {}) {
     return "Direct mode restored. Reopen Codex to finish disconnecting.";
   });
 }
-// The local protocol can report which workspace is generating. Let older
-// processes finish their existing connections before replacing them in place.
+// Update older engines only after both HTTP requests and WebSockets drain.
+// Accept newer capabilities to avoid a downgrade loop.
+function needsUpgrade(state) {
+  return !Array.isArray(state.activeRefs) || !(state.maxRequestBytes >= maxBody);
+}
 async function upgradeWhenIdle(register = startup) {
   const candidate = () => {
     const state = read(statusFile, {});
-    return (
-      state.state === "running" &&
-      state.active === 0 &&
-      state.sockets === 0 &&
-      !Array.isArray(state.activeRefs)
-    );
+    return state.state === "running" && state.active === 0 && state.sockets === 0 && needsUpgrade(state);
   };
   if (!candidate()) return false;
   return locked(bindingFile, async () => {
@@ -203,7 +201,7 @@ async function restartStopped() {
     return true;
   });
 }
-module.exports = { connect, route, health, direct, restartStopped, upgradeWhenIdle, launch };
+module.exports = { connect, route, health, direct, restartStopped, upgradeWhenIdle, needsUpgrade, launch };
 if (require.main === module)
   restartStopped().catch(() => {
     process.exitCode = 1;

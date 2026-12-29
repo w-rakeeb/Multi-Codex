@@ -86,7 +86,13 @@ test("detached router survives its caller, repairs in place and restores the exa
   assert.equal(s.read(s.statusFile).pid, first);
   assert.equal(await conn.upgradeWhenIdle(startup), false);
   const snapshot = s.read(s.statusFile);
-  delete snapshot.activeRefs;
+  assert.equal(snapshot.maxRequestBytes, 512 * 1024 * 1024);
+  assert.equal(conn.needsUpgrade({ ...snapshot, maxRequestBytes: 1024 * 1024 * 1024 }), false);
+  assert.equal(conn.needsUpgrade({ ...snapshot, activeRefs: undefined }), true);
+  // A 5.1.1 router has activity tracking but still rejects large image turns.
+  delete snapshot.maxRequestBytes;
+  s.write(s.statusFile, { ...snapshot, active: 1 });
+  assert.equal(await conn.upgradeWhenIdle(startup), false);
   s.write(s.statusFile, { ...snapshot, sockets: 1 });
   assert.equal(await conn.upgradeWhenIdle(startup), false);
   s.write(s.statusFile, snapshot);
@@ -94,6 +100,8 @@ test("detached router survives its caller, repairs in place and restores the exa
   assert.equal(await conn.route(), "Connected");
   assert.notEqual(s.read(s.statusFile).pid, first);
   assert.deepEqual(s.read(s.statusFile).activeRefs, []);
+  assert.equal(s.read(s.statusFile).maxRequestBytes, 512 * 1024 * 1024);
+  assert.equal(await conn.upgradeWhenIdle(startup), false);
   assert.equal(await conn.health(state, true), true);
   assert.equal(await conn.route(), "Offline");
   await conn.connect(true, { startup });

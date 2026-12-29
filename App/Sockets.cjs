@@ -1,7 +1,10 @@
 "use strict";
 const WS = require("ws");
 const { target, outgoing, messageUsage, observe, incoming, headerUsage } = require("./Transport.cjs");
-const maxPayload = 64 * 1024 * 1024;
+// Each frame is reassembled and parsed in memory. Allow large image turns
+// without increasing the response or realtime audio queue limits.
+const maxPayload = 256 * 1024 * 1024;
+const responseLimit = 64 * 1024 * 1024;
 const queued = 96 * 1024 * 1024;
 function reject(socket, status) {
   const reason = {
@@ -29,7 +32,7 @@ function connect(url, session, headers, observeUsage) {
       handshakeTimeout: 15000,
       followRedirects: false,
       perMessageDeflate: false,
-      maxPayload,
+      maxPayload: responseLimit,
       autoPong: true,
     });
     let mirror = {};
@@ -128,8 +131,10 @@ function sockets(server, { upstream, isAllowed, choose, mark, rejectAccount, onU
       running = [];
     let updates = Promise.resolve(),
       needsContext = false;
+    const requestQueue = realtime ? queued : maxPayload + 1024 * 1024;
     const send = (to, data, binary) => {
-      if (to.readyState !== WS.OPEN || to.bufferedAmount + data.length > queued) throw Error("Backpressure");
+      const limit = to === peer ? queued : requestQueue;
+      if (to.readyState !== WS.OPEN || to.bufferedAmount + data.length > limit) throw Error("Backpressure");
       to.send(data, { binary }, (err) => {
         if (err) close();
       });
@@ -263,7 +268,7 @@ function sockets(server, { upstream, isAllowed, choose, mark, rejectAccount, onU
     }
     peer.on("message", (data, binary) => {
       pending += data.length;
-      if (pending > queued) return close();
+      if (pending > requestQueue) return close();
       serial = serial
         .then(() => forward(data, binary))
         .catch((e) => {

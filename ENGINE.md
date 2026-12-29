@@ -18,11 +18,17 @@ The desktop app owns a local set of authorized workspaces. A dedicated process h
 4. Confirm the selected reference after obtaining a valid grant. User edits and policy reconciliation share a cross-process lock. A new request uses the latest eligible selection.
 5. Record the accepted request and update allowance windows from response headers, SSE updates or WebSocket events. The client can retry a rejected continuation using its full input. No prompts or completions are written to the status file.
 
+## Large image requests
+
+HTTP uploads can include up to 512 MiB per request, including encoded attachments and chat history. The router holds the original chunks in memory for safe retries, with a 768 MiB shared HTTP buffer budget. It releases them when response headers arrive. Each client WebSocket message can carry up to 256 MiB. A larger message can still use HTTP if the client falls back to it.
+
+The upstream service has independent limits. Multi Codex forwards upstream errors as received. For a local 413, reduce the combined image size or start a fresh chat if the history contains many images.
+
 ## Connection and recovery
 
 The installer keeps the standard OpenAI provider and sets the desktop HTTP and realtime base URLs to a loopback listener. Only an exact managed configuration block can be changed automatically. Startup is registered in the current Windows user's Run key. The router answers a private health challenge before Multi Codex changes the desktop configuration. Another listener on the expected port fails that check.
 
-Use **Repair** if the listener stopped. Multi Codex checks the startup entry and restarts its own engine on the saved port. It leaves unrelated processes alone. The app will wait for an idle router before enabling a new version of the live indicators. Quit Codex fully to close idle sockets.
+Use **Repair** if the listener stopped. Multi Codex checks the startup entry and restarts its own engine on the saved port. It leaves unrelated processes alone. Engine upgrades wait for HTTP requests and WebSockets to close. If Connection shows a pending update, finish active work and quit Codex fully. Keep Multi Codex open until the notice clears.
 
 A connection is accepted only on the expected loopback host with the matching desktop bearer. The router rejects foreign browser origins, arbitrary targets, proxy tunneling and redirects. Only supported paths and selected headers reach the fixed Codex service. In-flight requests and responses can include sensitive content. Use only workspaces permitted to receive that content.
 

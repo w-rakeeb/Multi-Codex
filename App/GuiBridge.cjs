@@ -304,16 +304,8 @@ function json(file, fallback) {
 }
 function enrich(result, op, stream) {
   const names = roster().accounts.map((a) => a.name || "");
-  const {
-    requests = 0,
-    sockets = 0,
-    activeRefs,
-    port,
-    rotations = 0,
-    active = 0,
-    started,
-    usedAt,
-  } = storage.read(storage.statusFile, {});
+  const status = storage.read(storage.statusFile, {});
+  const { requests = 0, sockets = 0, activeRefs, port, rotations = 0, active = 0, started, usedAt } = status;
   const base = {
     ...result,
     names,
@@ -326,7 +318,7 @@ function enrich(result, op, stream) {
             port,
             active: Array.isArray(activeRefs) ? activeRefs.length : active,
             activeRefs,
-            pendingUpdate: !Array.isArray(activeRefs),
+            pendingUpdate: conn.needsUpgrade(status),
             started,
             usedAt,
           }

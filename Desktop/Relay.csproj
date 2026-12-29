@@ -10,7 +10,7 @@
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
     <AssemblyName>Multi Codex</AssemblyName>
     <Product>Multi Codex</Product>
-    <Version>5.1.1</Version>
+    <Version>5.1.2</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>

@@ -281,7 +281,7 @@ function connection() {
       "Connection",
       `<div class="routePanel"><div class="routeHeading"><strong>Multi Codex router</strong>${grow}${chip(esc(d.route), "radio", ready ? "good" : "low")}</div>
     <p>${ready ? "Local only" + (e.port ? " · 127.0.0.1:" + Number(e.port) : "") + (e.started ? " · Started " + esc(new Date(e.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : "") : "Connect a workspace and reopen Codex to start routing."}</p>
-    ${e.pendingUpdate ? "<p>Current routing works. Fully quit Codex after your work finishes to activate per-request indicators. The router updates when all connections close.</p>" : ""}
+    ${e.pendingUpdate ? "<p>Router update pending. Finish active requests, then fully quit Codex. Leave Multi Codex open until this notice disappears before reopening Codex.</p>" : ""}
     <dl>${stat("Requests", e.requests)}${stat("Open sockets", e.sockets)}${stat("In progress", e.active)}${stat("Switches", e.rotations)}</dl>
     <div class="probeActions">${btn("checkConnection", "Test connection", "radio", "outline")}${btn("copyHealth", "Copy diagnostics", "copy", "outline", "Copy status and counters only")}</div>
     <p class="probeResult" role="status">${esc(connectionCheck || (ready && !e.requests ? "Reopen Codex to start sending requests through this router." : ""))}</p></div>` +

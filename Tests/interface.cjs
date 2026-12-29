@@ -150,7 +150,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "5.1.1",
+  version: "5.1.2",
   discord: false,
 };
 (async () => {
@@ -222,7 +222,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "5.1.1", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "5.1.2", notes: "Release tested" });
           },
         };
       },

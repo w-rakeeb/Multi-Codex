@@ -4,6 +4,7 @@ const test = require("node:test"),
 const fs = require("node:fs"),
   path = require("node:path"),
   http = require("node:http");
+const { createHash } = require("node:crypto");
 const { once } = require("node:events"),
   { setTimeout: wait } = require("node:timers/promises");
 const WS = require("../App/node_modules/ws");
@@ -77,6 +78,22 @@ test.before(async () => {
   s.write(path.join(dir, "GUI/preferences.json"), { PreferReset: true });
   s.write(path.join(dir, ".codex/auth.json"), { tokens: { access_token: "test-desktop" } });
   upstream = http.createServer(async (req, res) => {
+    if (mode === "rejectSize") {
+      req.resume();
+      calls.push({ account: req.headers.authorization });
+      res.writeHead(413, { "content-type": "application/json" });
+      return res.end('{"error":{"message":"upstream size policy"}}');
+    }
+    if (mode === "largeRetry") {
+      const hash = createHash("sha256");
+      for await (const c of req) hash.update(c);
+      calls.push({
+        account: req.headers.authorization,
+        length: Number(req.headers["content-length"]),
+        hash: hash.digest("hex"),
+      });
+      return res.writeHead(calls.length === 1 ? 429 : 200).end("{}");
+    }
     let body = "";
     for await (const c of req) body += c;
     const account = req.headers.authorization;
@@ -113,6 +130,11 @@ test.before(async () => {
     ws.on("error", () => {});
     ws.on("message", (data, binary) => {
       if (binary) return ws.send(data);
+      if (mode === "largeWs") {
+        calls.push({ size: data.length, hash: createHash("sha256").update(data).digest("hex") });
+        ws.send('{"type":"response.created"}');
+        return ws.send('{"type":"response.completed"}');
+      }
       const msg = JSON.parse(data);
       calls.push({ account: key, body: msg });
       if (msg.testHold) return ws.send(JSON.stringify({ type: "response.created" }));
@@ -358,7 +380,10 @@ test("WebSocket activity ends on completion and disconnect, including parallel t
       assert.equal(s.read(s.statusFile).activeRefs.length, i + 1);
     }
     assert.deepEqual(s.read(s.statusFile).activeRefs, [list[0].ref, list[0].ref]);
+    // Drain both completion messages before waiting for the next response.created.
+    const completed = peers.map((peer) => once(peer, "message"));
     for (const peer of hub.clients) peer.send(JSON.stringify({ type: "response.completed" }));
+    for (const [msg] of await Promise.all(completed)) assert.equal(JSON.parse(msg).type, "response.completed");
     for (let i = 0; i < 60 && s.read(s.statusFile).activeRefs.length; i++) await wait(10);
     assert.deepEqual(s.read(s.statusFile).activeRefs, []);
     peers[0].send(JSON.stringify({ type: "response.create", testHold: true }));
@@ -369,4 +394,78 @@ test("WebSocket activity ends on completion and disconnect, including parallel t
   }
   for (let i = 0; i < 60 && s.read(s.statusFile).activeRefs.length; i++) await wait(10);
   assert.deepEqual(s.read(s.statusFile).activeRefs, []);
+});
+
+function imageParts() {
+  const chunk = Buffer.alloc(1024 * 1024, "A");
+  return [
+    Buffer.from(
+      '{"type":"response.create","input":[{"type":"input_image","image_url":"data:image/png;base64,',
+    ),
+    ...Array(97).fill(chunk),
+    Buffer.from('"}]}'),
+  ];
+}
+test("chunked image histories over 96 MiB survive a pre-execution retry byte for byte", async () => {
+  mode = "largeRetry";
+  const parts = imageParts();
+  const digest = createHash("sha256");
+  for (const part of parts) digest.update(part);
+  const hash = digest.digest("hex"),
+    length = parts.reduce((n, p) => n + p.length, 0);
+  const response = await send("/responses", {
+    body: require("node:stream").Readable.from(parts),
+    duplex: "half",
+    signal: AbortSignal.timeout(30000),
+  });
+  assert.equal(response.status, 200);
+  await response.text();
+  assert.deepEqual(
+    calls,
+    [0, 1].map((i) => ({ account: pathOf(i), length, hash })),
+  );
+});
+test("image turns larger than the old WebSocket frame and queue limits are delivered intact", async () => {
+  mode = "largeWs";
+  const client = new WS(url.replace("http", "ws") + "/responses", { headers, perMessageDeflate: false });
+  try {
+    await once(client, "open");
+    const body = Buffer.concat(imageParts());
+    const hash = createHash("sha256").update(body).digest("hex");
+    const completed = new Promise((resolve, reject) => {
+      client.on("message", (data) => {
+        if (JSON.parse(data).type === "response.completed") resolve();
+      });
+      client.on("close", () => reject(Error("Unexpected close")));
+      client.on("error", reject);
+    });
+    client.send(body, { binary: false });
+    await completed;
+    assert.deepEqual(calls, [{ size: body.length, hash }]);
+  } finally {
+    client.terminate();
+  }
+});
+test("a local 413 explains the combined limit before a too-large body is sent", async () => {
+  const request = http.request(url + "/responses", {
+    method: "POST",
+    headers: { ...headers, "content-length": 512 * 1024 * 1024 + 1 },
+    signal: signal(),
+  });
+  const reply = once(request, "response");
+  request.flushHeaders();
+  const [res] = await reply;
+  let text = "";
+  for await (const chunk of res) text += chunk;
+  assert.equal(res.statusCode, 413);
+  assert.match(JSON.parse(text).error.message, /512 MiB/);
+  assert.equal(calls.length, 0);
+  request.destroy();
+});
+test("an early upstream 413 is passed through without retrying or replacing the message", async () => {
+  mode = "rejectSize";
+  const res = await send("/responses", { body: Buffer.alloc(4 * 1024 * 1024) });
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).error.message, "upstream size policy");
+  assert.equal(calls.length, 1);
 });
