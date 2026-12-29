@@ -55,9 +55,13 @@ Routing affects new requests. It does not move an in-flight response or change t
 
 **Mini mode** keeps remaining percentages and local reset times in view. Drag the edges to resize it. The main and mini windows remember their sizes separately.
 
+**Red warnings** mark each limit at or below its switching threshold. At zero, the label reads **Limit reached**.
+
 **Always on top** works in either mode. Change taskbar and tray visibility independently in General. Open the app shortcut again to restore a hidden window.
 
 **In use** means an accepted request is in progress. **Current · Idle** means the last workspace is still selected between requests. **Next request** shows a different selection before it starts work.
+
+**Bar highlights** sweep across the filled part during a request. An eligible reserve at 100% pulses more slowly in Auto. Red warnings stay still. Turn off Motion or use Windows reduced motion to stop both effects.
 
 **All accounts** adds percentage points within each window. Five reporting accounts contribute up to 500% per window. Plans can have different capacities. Missing readings are excluded and the reporting count is shown.
 

@@ -57,9 +57,9 @@ const date = (n) => dateFormatter.format(n);
 const label = (id) =>
   prefs.Names?.[find(id)?.ref] || prefs.Names?.[id] || d?.names?.[id] || "Workspace " + (id + 1);
 const pct = (n) => (!Number.isFinite(n) || n < 0 ? "—" : Math.round(Math.min(100, n)) + "%");
-const peak = (r) =>
-  (r.short >= 0 && r.short <= (r.floor5 ?? d.threshold)) ||
-  (r.week >= 0 && r.week <= (r.floor7 ?? d.threshold));
+const floorFor = (r, k) => (k === "short" ? r.floor5 : r.floor7) ?? d.threshold;
+const atFloor = (r, k) => Number.isFinite(r[k]) && r[k] >= 0 && r[k] <= floorFor(r, k);
+const peak = (r) => atFloor(r, "short") || atFloor(r, "week");
 const ready = (r) => r.ready && r.valid && !peak(r) && !r.excluded && !r.disabled;
 const auto = () => d.pin < 0;
 
@@ -215,6 +215,15 @@ const inUse = (r) => connected() && d.engine?.activeRefs?.includes(r.ref);
 const currentLabel = (r) =>
   inUse(r) ? "In use" : Array.isArray(d.engine?.activeRefs) ? "Current · Idle" : "Current";
 const featured = () => group().find(inUse) || current();
+// The fill always represents the measured percentage. Only its surface moves.
+function barCue(r, key) {
+  if (!r.valid || !Number.isFinite(r[key]) || r[key] < 0) return "";
+  if (atFloor(r, key)) return "limitFill";
+  if (!connected() || d.failed || r.checkingFailed) return "";
+  if (inUse(r)) return "activeFill";
+  if (r[key] !== 100 || !auto() || !ready(r) || current()?.id === r.id) return "";
+  return "reserveFill";
+}
 function tag(r) {
   if (inUse(r)) return ["In use", "good"];
   if (r.id === d.pin) return ["Pinned", "tone"];
@@ -237,14 +246,14 @@ function tag(r) {
 }
 function rate(r, key) {
   const n = Number.isFinite(r[key]) ? r[key] : -1,
-    low = n >= 0 && n <= ((key === "short" ? r.floor5 : r.floor7) ?? d.threshold);
+    low = atFloor(r, key);
   return `<div class="rate ${key} ${low ? "low" : ""}"><span><i class="lineKey ${key === "week" ? "k1" : "k0"}"></i>${key === "week" ? "Weekly" : "5-hour"}</span><strong>${n < 0 ? "—" : Math.round(n) + "<em>%</em>"}</strong>${textTime(r[key + "Reset"])}</div>`;
 }
 function meter(r, k) {
   const v = Number.isFinite(r[k]) ? r[k] : -1,
-    floor = (k === "short" ? r.floor5 : r.floor7) ?? d.threshold,
-    low = v >= 0 && v <= floor;
-  return `<div class="meter ${k} ${low ? "low" : ""}"><div><span class="period">${k === "short" ? "5-hour" : "Weekly"}</span><div class="track" title="Switch at ${floor}% remaining" role="meter" aria-label="${k === "short" ? "Five-hour" : "Weekly"} remaining" ${v >= 0 ? 'aria-valuenow="' + Math.min(100, v) + '"' : 'aria-valuetext="Unknown"'}><i style="transform:scaleX(${Math.max(0, Math.min(v, 100)) / 100})"></i>${floor > 0 && floor < 100 && v >= 0 ? `<span class="floor" aria-hidden="true" style="--floor:${Number(floor)}%"></span>` : ""}</div><b>${pct(v)}</b></div>${textTime(r[k + "Reset"])}</div>`;
+    floor = floorFor(r, k),
+    low = atFloor(r, k);
+  return `<div class="meter ${k} ${low ? "low" : ""}"><div><span class="period">${k === "short" ? "5-hour" : "Weekly"}</span><div class="track" title="Switch at ${floor}% remaining" role="meter" aria-label="${k === "short" ? "Five-hour" : "Weekly"} remaining" ${v >= 0 ? 'aria-valuenow="' + Math.min(100, v) + '"' : 'aria-valuetext="Unknown"'}><i class="${barCue(r, k)}" style="transform:scaleX(${Math.max(0, Math.min(v, 100)) / 100})"></i>${floor > 0 && floor < 100 && v >= 0 ? `<span class="floor" aria-hidden="true" style="--floor:${Number(floor)}%"></span>` : ""}</div><b>${pct(v)}</b></div>${textTime(r[k + "Reset"])}</div>`;
 }
 function historyPlot(id, hours) {
   return `<div class="plot" role="group" tabindex="0" data-account="${id}" data-span="${hours}" aria-label="${esc(label(id))}, remaining allowance over ${hours} hours. Use arrow keys to inspect readings."><canvas aria-hidden="true"></canvas><span class="cursor" hidden></span><div class="tip" hidden></div><div class="noData" hidden>No readings in this period</div></div>`;

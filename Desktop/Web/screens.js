@@ -211,7 +211,7 @@ let connectionCheck = "",
   signResult = null;
 const numberFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 function combined(compact = false) {
-  const rows = d.rows;
+  const rows = group();
   if (!rows.length) return "";
   let stale =
     d.failed ||
@@ -230,26 +230,33 @@ function combined(compact = false) {
     const part = valid.length === rows.length ? "" : " · " + valid.length + "/" + rows.length + " reporting";
     return `<div class="total ${field}" title="Each reporting account contributes 100 percentage points, regardless of plan.">
       <div><strong>${title}</strong><span>${total ? numberFmt.format(left) + "% left" : "—"}</span></div>
-      <div class="totalTrack">${rows.map((r) => `<i class="${valid.includes(r) ? "" : "unknown"}" title="${esc(label(r.id))} · ${valid.includes(r) ? pct(r[field]) : "Unknown"}"><b style="width:${valid.includes(r) ? r[field] : 0}%"></b></i>`).join("")}</div>
+      <div class="totalTrack">${rows.map((r) => `<i class="${valid.includes(r) ? "" : "unknown"}" title="${esc(label(r.id))} · ${valid.includes(r) ? pct(r[field]) : "Unknown"}"><b class="${barCue(r, field)}" style="width:${valid.includes(r) ? r[field] : 0}%"></b></i>`).join("")}</div>
       <small>${total ? numberFmt.format(total - left) + "% used of " + numberFmt.format(total) + "%" : "No reading"}${part}</small></div>`;
   };
   return `<section class="combined${compact ? " condensed" : ""}" aria-label="Combined usage"><div class="totalLabel"><strong>All accounts</strong><small>${rows.length} ${rows.length === 1 ? "account" : "accounts"}${stale ? " · Cached" : ""}</small></div>${segment("short", "5-hour")}${segment("week", "Weekly")}</section>`;
 }
 function miniScreen() {
   if (!d.rows.length) return empty();
-  const active = connected() ? featured()?.id : -1;
   const meter = (r, field) => {
     const t = r[field + "Reset"],
-      stamp = resetStamp(t),
-      value = r[field];
-    return `<div class="miniMeter ${field}"><div><small>${field === "short" ? "5-hour" : "Weekly"}</small><b>${r.valid ? pct(value) : "—"}</b></div><div class="totalTrack"><i><b style="width:${r.valid && value > 0 ? Math.min(value, 100) : 0}%"></b></i></div><small title="${esc(exactReset(stamp))}">${stamp ? '<span data-time="' + t + '"><span class="timeLeft">' + timeRemaining(t) + "</span></span> · " + esc(stamp.day ? stamp.day + " " : "") + esc(stamp.time) : "Reset unknown"}</small></div>`;
+      stamp = resetStamp(t);
+    const value = r.valid && Number.isFinite(r[field]) ? r[field] : -1;
+    const period = field === "short" ? "5-hour" : "Weekly";
+    const low = value >= 0 && atFloor(r, field);
+    return `<div class="miniMeter ${field}${low ? " low" : ""}"><div><small>${period}</small><b>${pct(value)}</b></div>
+      <div class="totalTrack" title="Switch at ${floorFor(r, field)}% remaining" role="meter" aria-label="${period} remaining" ${value >= 0 ? 'aria-valuenow="' + Math.min(100, value) + '"' : 'aria-valuetext="Unknown"'}><i><b class="${barCue(r, field)}" style="width:${Math.max(0, Math.min(100, value))}%"></b></i></div>
+      <small title="${esc(exactReset(stamp))}">${stamp ? '<span data-time="' + t + '"><span class="timeLeft">' + timeRemaining(t) + "</span></span> · " + esc(stamp.day ? stamp.day + " " : "") + esc(stamp.time) : "Reset unknown"}</small></div>`;
   };
-  return `<div class="miniBody">${combined(true)}${group()
-    .map(
-      (r) =>
-        `<button class="miniItem ${inUse(r) || active === r.id ? "used" : ""}" data-op="details:${r.id}"><div class="miniName">${accountLogo}<strong>${esc(label(r.id))}</strong>${grow}<small>${inUse(r) ? "In use" : r.id === active ? (auto() ? (d.routed === r.id ? currentLabel(r) : "Next request") : "Pinned") : r.preferred ? "Next" : r.excluded ? "Excluded" : ready(r) ? "Switch at " + (r.floor5 ?? d.threshold) + "%" : "Unavailable"}</small></div><div class="miniPair">${meter(r, "short")}${meter(r, "week")}</div></button>`,
-    )
-    .join("")}</div>`;
+  const selected = connected() && !d.rows.some(inUse) ? current()?.id : -1;
+  const rows = group().map((r) => {
+    const [status, tone] = tag(r);
+    const used = inUse(r) || (selected === r.id && (ready(r) || d.pin === r.id));
+    const text = status || (ready(r) ? "Switch at " + floorFor(r, "short") + "%" : "Unavailable");
+    return `<button class="miniItem ${used ? "used" : ""}" data-id="${r.id}" data-op="details:${r.id}">
+      <div class="miniName">${accountLogo}<strong>${esc(label(r.id))}</strong>${grow}<small class="${tone}">${esc(text)}</small></div>
+      <div class="miniPair">${meter(r, "short")}${meter(r, "week")}</div></button>`;
+  });
+  return `<div class="miniBody">${combined(true)}${rows.join("")}</div>`;
 }
 function about() {
   const link = (op, name, ico) => btn(op, name + icon("arrow-up-right"), ico, "aboutLink");

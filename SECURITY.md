@@ -5,7 +5,7 @@
 Use [Multi Codex releases](https://github.com/w-rakeeb/Multi-Codex/releases). Download the ZIP and its SHA-256 file into the same folder. Open PowerShell there and substitute the release number you downloaded.
 
 ```powershell
-$version = '5.1.0'
+$version = '5.1.1'
 $zip = "Multi-Codex-$version-win-x64.zip"
 $expected = ((Get-Content -LiteralPath "Multi-Codex-$version-SHA256.txt" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {

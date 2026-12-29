@@ -150,7 +150,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "5.1.0",
+  version: "5.1.1",
   discord: false,
 };
 (async () => {
@@ -222,7 +222,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "5.1.0", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "5.1.1", notes: "Release tested" });
           },
         };
       },
@@ -479,6 +479,117 @@ const meta = {
     });
     assert.match(await p.locator(".miniItem.used").first().innerText(), /Current · Idle/);
     assert.match(await p.locator(".combined .short").innerText(), /4\/5 reporting/);
+    // Both views should tell the same story, including mixed thresholds.
+    const showUsage = async (Mini, Theme, Motion = true) => {
+      await p.evaluate(
+        ({ Mini, Theme, Motion }) => {
+          const m = structuredClone(metafixture);
+          Object.assign(m.prefs, { Mini, Theme, Motion });
+          receiveQA(m);
+          const next = structuredClone(fixture);
+          Object.assign(next, {
+            pin: -1,
+            routed: 0,
+            threshold: 5,
+            engine: { activeRefs: [next.rows[0].ref] },
+          });
+          next.rows.forEach((r, i) =>
+            Object.assign(r, {
+              short: [64, 100, 42, 5, 0][i],
+              week: [81, 72, 25, 19, 48][i],
+              floor5: 5,
+              floor7: i === 2 ? 25 : 5,
+              excluded: false,
+              disabled: false,
+              valid: true,
+              ready: i !== 4,
+              preferred: false,
+              holding: false,
+              position: i + 1,
+            }),
+          );
+          receiveQA({ type: "data", data: next });
+        },
+        { Mini, Theme, Motion },
+      );
+    };
+    const animation = (selector) =>
+      p
+        .locator(selector)
+        .first()
+        .evaluate((el) => getComputedStyle(el, "::after").animationName);
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+    for (const theme of ["Presence", "Paper"]) {
+      for (const mini of [false, true]) {
+        await p.setViewportSize(mini ? { width: 402, height: 630 } : { width: 1210, height: 840 });
+        await showUsage(mini, theme);
+        const row = (i) => (mini ? ".miniItem" : ".account") + '[data-id="' + i + '"]';
+        const label = (i) => row(i) + (mini ? " .miniName small" : " .tag");
+        const meter = (i, key) => row(i) + (mini ? " .miniMeter." : " .meter.") + key;
+        const fill = (i, key) => meter(i, key) + (mini ? " .totalTrack b" : " .track i");
+        const low = await p.evaluate(() => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--low)";
+          document.body.append(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        for (const [i, key, text] of [
+          [2, "week", "At threshold"],
+          [3, "short", "At threshold"],
+          [4, "short", "Limit reached"],
+        ]) {
+          assert.equal(await p.locator(label(i)).innerText(), text);
+          assert.equal(await p.locator(label(i)).evaluate((el) => getComputedStyle(el).color), low);
+          assert.equal(
+            await p
+              .locator(meter(i, key) + " > div:first-child > b")
+              .evaluate((el) => getComputedStyle(el).color),
+            low,
+          );
+          assert.equal(
+            await p.locator(fill(i, key)).evaluate((el) => getComputedStyle(el).backgroundColor),
+            low,
+          );
+          assert.equal(await animation(fill(i, key)), "none");
+          assert.equal(await p.locator(row(i) + " .low").count(), 1);
+        }
+        assert.equal(await animation(fill(0, "short")), "usageSweep");
+        assert.equal(await animation(fill(0, "week")), "usageSweep");
+        assert.equal(await animation(fill(1, "short")), "reservePulse");
+        assert.equal(await animation(fill(1, "week")), "none");
+        assert.equal(await animation(".combined .short .activeFill"), "usageSweep");
+        assert.equal(await animation(".combined .short .reserveFill"), "reservePulse");
+        assert.equal(await p.locator(".combined .limitFill").count(), 3);
+        await p.emulateMedia({ reducedMotion: "reduce" });
+        assert.equal(await animation(fill(0, "short")), "none");
+        assert.equal(await animation(fill(1, "short")), "none");
+        await p.emulateMedia({ reducedMotion: "no-preference" });
+        // A finished request loses its sweep. Excluded rows and the idle selection never pulse.
+        await p.evaluate(() => {
+          const next = structuredClone(fixture);
+          Object.assign(next, { pin: -1, routed: 0, engine: { activeRefs: [] } });
+          next.rows.forEach((r, i) =>
+            Object.assign(r, {
+              short: 100,
+              week: 100,
+              valid: true,
+              preferred: false,
+              holding: false,
+              ready: true,
+              excluded: i !== 0,
+            }),
+          );
+          receiveQA({ type: "data", data: next });
+        });
+        assert.equal(await p.locator(label(0)).innerText(), "Current · Idle");
+        assert.equal(await p.locator(".activeFill,.reserveFill").count(), 0);
+        await showUsage(mini, theme, false);
+        assert.equal(await animation(fill(0, "week")), "none");
+        assert.equal(await animation(fill(1, "short")), "none");
+      }
+    }
     await p.evaluate(() => {
       receiveQA(structuredClone(metafixture));
       receiveQA({ type: "data", data: structuredClone(fixture) });

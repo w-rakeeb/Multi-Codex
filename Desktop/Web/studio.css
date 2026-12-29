@@ -716,7 +716,66 @@ button.miniItem:hover {
   }
 }
 
-@media(max-width:405px){
- :root:not(.mini) main{padding-inline:16px}
- .combined .total small{font-size:12px}
+@media (max-width: 405px) {
+  :root:not(.mini) main {
+    padding-inline: 16px;
+  }
+  .combined .total small {
+    font-size: 12px;
+  }
+}
+
+/* Alert color is independent for each window and wins over the activity cues. */
+.miniItem .miniName small.warn,
+.miniMeter.low > div:first-child > b {
+  color: var(--low);
+}
+.totalTrack i > b.limitFill {
+  background: var(--low);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] :is(.activeFill, .reserveFill) {
+    position: relative;
+    overflow: hidden;
+  }
+  :root[data-motion="on"] :is(.activeFill, .reserveFill)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  :root[data-motion="on"] .activeFill::after {
+    background: linear-gradient(
+      100deg,
+      transparent 20%,
+      #ffffff38 40%,
+      #ffffffce 51%,
+      #ffffff45 60%,
+      transparent 76%
+    );
+    animation: usageSweep 2.4s ease-in-out infinite;
+  }
+  :root[data-motion="on"] .reserveFill::after {
+    background: white;
+    animation: reservePulse 5.6s ease-in-out infinite;
+  }
+}
+@keyframes usageSweep {
+  0% {
+    transform: translateX(-85%);
+  }
+  80%,
+  100% {
+    transform: translateX(85%);
+  }
+}
+@keyframes reservePulse {
+  0%,
+  75%,
+  100% {
+    opacity: 0;
+  }
+  37% {
+    opacity: 0.21;
+  }
 }
