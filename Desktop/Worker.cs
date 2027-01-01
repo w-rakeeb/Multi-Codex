@@ -15,6 +15,8 @@ partial class Relay
     Process? worker;
     string workerScope = "";
     bool probing;
+    bool checkingSmartStart;
+    long smartStartDue;
     readonly CancellationTokenSource shutdown = new();
     long nextLiveCheck;
 
@@ -68,6 +70,36 @@ partial class Relay
         }, token);
     }
 
+    async Task CheckSmartStart(long now)
+    {
+        if (!ready || checkingSmartStart || now < smartStartDue || !File.Exists(Node)) return;
+        smartStartDue = now + 60000;
+        checkingSmartStart = true;
+        try { await RunNetworkHelper("SmartStart.cjs", shutdown.Token); }
+        catch (Exception) { }
+        finally { checkingSmartStart = false; }
+    }
+
+    async Task<bool> RunNetworkHelper(string script, CancellationToken token = default)
+    {
+        var info = Setup(false);
+        info.ArgumentList.Clear();
+        info.ArgumentList.Add(Path.Combine(Home, "App", script));
+        using var child = Process.Start(info)!;
+        var output = child.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        var errors = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(95000);
+        try { await child.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            if (!child.HasExited) child.Kill(true);
+            return false;
+        }
+        await Task.WhenAll(output, errors);
+        return child.ExitCode == 0;
+    }
+
     // The slow network check is isolated from policy edits. Only its completion is
     // serialized with edits, so a delayed response cannot replace a newer choice.
     async Task RefreshAll()
@@ -85,28 +117,7 @@ partial class Relay
             if (!ready || scope != Profiles) return;
             try
             {
-                var info = Setup(false);
-                info.ArgumentList.Clear();
-                info.ArgumentList.Add(Path.Combine(Home, "App", "Usage.cjs"));
-                if (File.Exists(Path.Combine(scope, "workspaces.json")))
-                {
-                    ok = await Task.Run(async () =>
-                    {
-                        using var child = Process.Start(info)!;
-                        var output = child.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
-                        var errors = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
-                        using var limit = new CancellationTokenSource(95000);
-                        try { await child.WaitForExitAsync(limit.Token); }
-                        catch (OperationCanceledException)
-                        {
-                            if (!child.HasExited) child.Kill(true);
-                            return false;
-                        }
-                        await Task.WhenAll(output, errors);
-                        return child.ExitCode == 0;
-                    });
-                }
-                else ok = true;
+                ok = !File.Exists(Path.Combine(scope, "workspaces.json")) || await RunNetworkHelper("Usage.cjs");
             }
             catch { ok = false; }
             while (ready && busy) await Task.Delay(60);

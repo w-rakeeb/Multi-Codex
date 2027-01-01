@@ -452,10 +452,15 @@ function updates() {
 }
 function routing() {
   const prefNow = d.rows.find((r) => r.preferred);
+  const smartStarts = d.smartStarts || {};
   const order = group()
     .map((r, i) => {
       const [message, tone] = tag(r);
       const name = label(r.id);
+      const attempt = prefs.SmartStart ? smartStarts[r.ref] : null;
+      const timerStatus = attempt?.result === "started" && attempt.resetAt > Date.now()
+        ? "5-hour timer started"
+        : ["pending", "unconfirmed"].includes(attempt?.result) ? "Timer unconfirmed" : "";
       const up = btn("shift:" + r.id + ":up", "", "arrow-up", "icon", "Move " + name + " up", i === 0);
       const down = btn(
         "shift:" + r.id + ":down",
@@ -479,7 +484,7 @@ function routing() {
         '<span class="membership ' +
         tone +
         '">' +
-        esc(message || "Available") +
+        esc(message || timerStatus || "Available") +
         "</span>" +
         up +
         down +
@@ -510,6 +515,11 @@ function routing() {
             "PreferReset",
             "Prefer newly reset accounts",
             "Use the first workspace to recover after all included workspaces have reached their limits.",
+          ) +
+          pref(
+            "SmartStart",
+            "Smart 5-hour start",
+            "While Multi Codex is running in Auto, send one short request to each fully charged reserve with no active 5-hour timer. Uses a little allowance and keeps your routing order.",
           ) +
           (prefNow
             ? setting(

@@ -1190,6 +1190,7 @@ function data(packet, isLive) {
       JSON.stringify(d.resetClock) === JSON.stringify(packet.resetClock) &&
       JSON.stringify(d.rows) === JSON.stringify(packet.rows) &&
       JSON.stringify(d.names) === JSON.stringify(packet.names) &&
+      JSON.stringify(d.smartStarts) === JSON.stringify(packet.smartStarts) &&
       JSON.stringify(d.engine) === JSON.stringify(packet.engine)
     )
       return;

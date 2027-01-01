@@ -32,6 +32,7 @@ record Options
     public bool StartMinimized { get; set; } = true;
     public bool Alerts { get; set; } = true;
     public bool PreferReset { get; set; } = true;
+    public bool SmartStart { get; set; }
     public bool Overnight { get; set; } = true;
     public bool Motion { get; set; } = true;
     public bool ShowTray {get;set;} = true;
@@ -81,7 +82,7 @@ partial class Relay : Window
             if(doc.RootElement.TryGetProperty("activeRefs", out var refs))last=HashCode.Combine(last,refs.GetRawText());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException) { }
-        return (Stamp("allowances.json"), Stamp("workspaces.json"), Stamp("routing.json"), last);
+        return (Stamp("allowances.json"), Stamp("workspaces.json"), HashCode.Combine(Stamp("routing.json"), Stamp("smart-start.json")), last);
     }
     async Task Live()
     {
@@ -238,6 +239,7 @@ partial class Relay : Window
         if (active != night) { night = active; if (SetThreadExecutionState(active ? 0x80000001u : 0x80000000u) == 0) Toast("Windows could not keep this computer awake."); }
         if (!busy && !probing && prefs.RefreshSeconds > 0 && now >= due) _ = RefreshAll();
         else if (!busy) _ = Live();
+        if (prefs.SmartStart && haveSnapshot && !busy && !probing && signingIn == null) _ = CheckSmartStart(now);
         Post(new { type = "tick", night });
     }
     async Task Handle(JsonElement m)
@@ -284,6 +286,8 @@ partial class Relay : Window
                     if (!new[] { 15, 30, 60, 120, 300, 600, 0 }.Contains(next.RefreshSeconds) || !CanvasColors.ContainsKey(next.Theme)) return;
                     bool reset = prefs.RefreshSeconds != next.RefreshSeconds;
                     if (!ValidCanvas(next.BackgroundHex)) return;
+                    if (prefs.SmartStart != next.SmartStart) smartStartDue = 0;
+                    prefs.SmartStart = next.SmartStart;
                     prefs.BackgroundHex = next.BackgroundHex;
                     prefs.Diagnostics = next.Diagnostics;
                     prefs.ShowTray = tray.Visible = next.ShowTray;

@@ -150,7 +150,7 @@ const meta = {
     StartMinimized: true,
   },
   motion: true,
-  version: "5.1.2",
+  version: "5.1.3",
   discord: false,
 };
 (async () => {
@@ -222,7 +222,7 @@ const meta = {
               meta.prefs = m.val;
               receiveQA(structuredClone(meta));
             }
-            if (m.op === "updates") receiveQA({ type: "update", version: "5.1.2", notes: "Release tested" });
+            if (m.op === "updates") receiveQA({ type: "update", version: "5.1.3", notes: "Release tested" });
           },
         };
       },
@@ -670,6 +670,13 @@ const meta = {
     assert(await p.locator(".master").isVisible());
     await click("nav:settings");
     await click("nav:routing");
+    const smart = p.getByRole("switch", { name: "Smart 5-hour start" });
+    assert.equal(await smart.getAttribute("aria-checked"), "false");
+    await smart.click();
+    assert.equal((await action("settings")).val.SmartStart, true);
+    assert.equal(await smart.getAttribute("aria-checked"), "true");
+    await smart.click();
+    assert.equal((await action("settings")).val.SmartStart, false);
     await checkLogo(".sequence", data.rows.length);
     await click("shift:2:up");
     assert.deepStrictEqual(

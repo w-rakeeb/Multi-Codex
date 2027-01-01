@@ -309,6 +309,7 @@ function enrich(result, op, stream) {
   const base = {
     ...result,
     names,
+    smartStarts: require("./SmartStart.cjs").results(),
     engine:
       result.route === "Connected"
         ? {
